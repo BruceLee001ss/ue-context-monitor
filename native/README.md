@@ -32,9 +32,12 @@ Options:
 - Click the Mini to restore the window (the Mini hides itself); drag it
   anywhere; right-click it to hide. Minimizing the window also shows the Mini,
   and restoring from the taskbar hides it again.
-- Hover the Mini to expand a detail panel (threshold, distance to threshold,
-  compaction count, tool calls, first-token latency, UE MCP state); move away
-  to collapse. The logo uses the 1024 px source resampled to the current screen
+- Hover the Mini to pull a detail sheet down from the fixed top bar (threshold,
+  distance to threshold, compaction count, tool calls, first-token latency, UE
+  MCP state). It stays inside the same card and corners, separated by an inset
+  hairline, a soft fold shadow and a faint blue-grey surface. Near the bottom
+  edge the bar stays put and the sheet opens upward instead. Move away to
+  collapse. The logo uses the 1024 px source resampled to the current screen
   DPR instead of the old fixed 128 px bitmap.
 - Launching a second copy only wakes the existing window (single instance).
 - Image files can be dropped on the window or pasted with `Ctrl+V` (when the clipboard holds an image).
@@ -95,7 +98,7 @@ dist\UE-Context-Monitor\UE-Context-Monitor.exe --smoke-test --screenshot smoke.p
 
 ## Platform notes
 
-- Windows is the tested target for 0.7.2.
+- Windows is the tested target for 0.7.3.
 - Qt, QSettings, tray, autostart helper and the core are portable. macOS/Linux
   packaging and a native global-hotkey adapter remain future work; on those
   platforms the hotkey is a no-op today.

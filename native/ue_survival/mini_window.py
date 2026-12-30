@@ -14,7 +14,17 @@ from PySide6.QtCore import (
     QVariantAnimation,
     Signal,
 )
-from PySide6.QtGui import QColor, QCursor, QFont, QPainter, QPen, QPixmap
+from PySide6.QtGui import (
+    QBrush,
+    QColor,
+    QCursor,
+    QFont,
+    QLinearGradient,
+    QPainter,
+    QPainterPath,
+    QPen,
+    QPixmap,
+)
 from PySide6.QtWidgets import QApplication, QMenu, QWidget
 
 from . import theme
@@ -27,8 +37,10 @@ class MiniWindow(QWidget):
 
     WIDTH = 408
     COLLAPSED_H = 96
-    EXPANDED_H = 224
+    EXPANDED_H = 244
     ANIM_MS = 170
+    BAR_HEIGHT = 83
+    FOLD_Y = 89.0
 
     def __init__(self) -> None:
         super().__init__(None)
@@ -47,7 +59,7 @@ class MiniWindow(QWidget):
         self._placed = False
         self._hover = False
         self._expanded = False
-        self._grow_up = True
+        self._panel_above = False
         self._base_pos = QPoint(0, 0)
         self._anim = QVariantAnimation(self)
         self._anim.setDuration(self.ANIM_MS)
@@ -95,7 +107,8 @@ class MiniWindow(QWidget):
         geo = screen.availableGeometry() if screen is not None else None
         if geo is None:
             return QPoint(0, 0)
-        return QPoint(geo.right() - self.WIDTH - 24, geo.bottom() - self.COLLAPSED_H - 80)
+        # Leave room for the dropdown so the pill itself can stay put on hover.
+        return QPoint(geo.right() - self.WIDTH - 24, geo.bottom() - self.EXPANDED_H - 24)
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
@@ -124,12 +137,26 @@ class MiniWindow(QWidget):
             return base, self.WIDTH, self.COLLAPSED_H
         extra = self.EXPANDED_H - self.COLLAPSED_H
         geo = self._screen_geometry_for(base + QPoint(self.WIDTH // 2, self.COLLAPSED_H // 2))
-        self._grow_up = geo is None or (base.y() - extra) >= geo.top()
-        y = base.y() - extra if self._grow_up else base.y()
-        x = base.x()
-        if geo is not None:
-            y = max(geo.top(), min(y, geo.bottom() - self.EXPANDED_H + 1))
-            x = max(geo.left(), min(x, geo.right() - self.WIDTH + 1))
+        if geo is None:
+            self._panel_above = False
+            return base, self.WIDTH, self.EXPANDED_H
+        space_below = geo.bottom() - base.y() + 1
+        space_above = base.y() - geo.top()
+        # Preferred: pull the details down from the fixed pill. If the pill is
+        # parked at the bottom edge, keep it fixed and open the same attached
+        # sheet upward as a fallback instead of pushing it off-screen.
+        if space_below >= self.EXPANDED_H:
+            self._panel_above = False
+            return base, self.WIDTH, self.EXPANDED_H
+        if space_above >= extra:
+            self._panel_above = True
+            return QPoint(base.x(), base.y() - extra), self.WIDTH, self.EXPANDED_H
+        self._panel_above = space_above > space_below
+        if self._panel_above:
+            y = max(geo.top(), base.y() - extra)
+        else:
+            y = min(base.y(), geo.bottom() - self.EXPANDED_H + 1)
+        x = max(geo.left(), min(base.x(), geo.right() - self.WIDTH + 1))
         return QPoint(x, y), self.WIDTH, self.EXPANDED_H
 
     def _animate_to(self, target: QPoint, height: int) -> None:
@@ -147,13 +174,19 @@ class MiniWindow(QWidget):
         expanded = bool(expanded)
         if not force and expanded == self._expanded:
             return
+        was_above = self._expanded and self._panel_above
         self._expanded = expanded
         target, _width, height = self._target_geometry(expanded)
-        if animate:
+        # Growing upward moves the window's top edge; use the above layout
+        # without easing, and keep the usual smooth dropdown when growing down.
+        animate_this = animate and not was_above and not (expanded and self._panel_above)
+        if animate_this:
             self._animate_to(target, height)
         else:
             self._anim.stop()
             self.setGeometry(target.x(), target.y(), self.WIDTH, height)
+        if not expanded:
+            self._panel_above = False
         self.update()
 
     def _finish_animation(self) -> None:
@@ -220,7 +253,7 @@ class MiniWindow(QWidget):
         self._dragged = False
         if was_dragged:
             extra = self.EXPANDED_H - self.COLLAPSED_H
-            base = self.pos() + QPoint(0, extra) if self._expanded and self._grow_up else self.pos()
+            base = self.pos() + QPoint(0, extra) if self._expanded and self._panel_above else self.pos()
             self._base_pos = self._clamp_base(base)
             self._hover = self.rect().contains(event.position().toPoint())
             self._set_expanded(self._hover, force=True)
@@ -256,18 +289,71 @@ class MiniWindow(QWidget):
         painter.setRenderHint(QPainter.Antialiasing, True)
         painter.setRenderHint(QPainter.SmoothPixmapTransform, True)
         w, h = self.width(), self.height()
+        expanded = bool(self._expanded)
+        above = expanded and self._panel_above
+        extra = self.EXPANDED_H - self.COLLAPSED_H
         card = QRectF(8, 6, w - 16, h - 13)
         radius = 20.0
+
         # Soft fake shadow (keeps the translucent window light and dependency-free).
         painter.setPen(Qt.NoPen)
-        for spread, alpha, dy in ((5, 9, 4), (3, 14, 3), (1, 22, 2)):
+        shadows = ((6, 8, 5), (4, 12, 4), (2, 18, 3)) if expanded else ((5, 9, 4), (3, 14, 3), (1, 22, 2))
+        for spread, alpha, dy in shadows:
             shadow = card.adjusted(-spread, -spread + dy, spread, spread + dy)
             painter.setBrush(QColor(0, 0, 0, alpha))
             painter.drawRoundedRect(shadow, radius + spread, radius + spread)
-        border = QColor("#C3D5F1") if self._hover else QColor("#DFE3EA")
+
+        # One shared card. The pill stays at the top and the dropdown surface is
+        # painted below it, inside the same border and rounded corners.
         painter.setBrush(QColor("#FFFFFF"))
+        painter.setPen(Qt.NoPen)
+        painter.drawRoundedRect(card, radius, radius)
+        bar_shift = 0.0
+        region_top = self.FOLD_Y
+        fold_y = self.FOLD_Y
+        if expanded:
+            clip = QPainterPath()
+            clip.addRoundedRect(card, radius, radius)
+            painter.save()
+            painter.setClipPath(clip)
+            if above:
+                # Bottom-edge fallback: the pill stays fixed at the bottom and
+                # the same attached sheet opens above it.
+                fold_y = card.bottom() - self.BAR_HEIGHT
+                region_top = card.top()
+                painter.fillRect(
+                    QRectF(card.left(), card.top(), card.width(), max(0.0, fold_y - card.top())),
+                    QColor("#F5F7FB"),
+                )
+                fold_shadow = QLinearGradient(0.0, fold_y - 11.0, 0.0, fold_y)
+                fold_shadow.setColorAt(0.0, QColor(26, 39, 61, 0))
+                fold_shadow.setColorAt(1.0, QColor(26, 39, 61, 22))
+                painter.fillRect(QRectF(card.left(), fold_y - 11.0, card.width(), 11.0), QBrush(fold_shadow))
+                bar_shift = float(extra)
+            else:
+                painter.fillRect(
+                    QRectF(card.left(), fold_y, card.width(), max(0.0, card.bottom() - fold_y)),
+                    QColor("#F5F7FB"),
+                )
+                fold_shadow = QLinearGradient(0.0, fold_y, 0.0, fold_y + 11.0)
+                fold_shadow.setColorAt(0.0, QColor(26, 39, 61, 24))
+                fold_shadow.setColorAt(1.0, QColor(26, 39, 61, 0))
+                painter.fillRect(QRectF(card.left(), fold_y, card.width(), 11.0), QBrush(fold_shadow))
+            painter.restore()
+
+        border = QColor("#C3D5F1") if self._hover else QColor("#DFE3EA")
+        painter.setBrush(Qt.NoBrush)
         painter.setPen(QPen(border, 1))
         painter.drawRoundedRect(card, radius, radius)
+        if expanded:
+            # Inset hairline at the fold; it separates without splitting the card.
+            painter.setPen(QPen(QColor("#CDD6E3"), 1))
+            painter.drawLine(QPointF(card.left() + 16.0, fold_y), QPointF(card.right() - 16.0, fold_y))
+
+        # Top pill content. It is translated in the bottom-edge fallback so the
+        # pill can remain pinned while the window grows upward.
+        painter.save()
+        painter.translate(0.0, bar_shift)
 
         status = self._status or {}
         ok = bool(status.get("ok"))
@@ -345,11 +431,39 @@ class MiniWindow(QWidget):
             painter.setPen(QPen(QColor(theme.ORANGE), 1.2))
             painter.drawLine(QPointF(tx, 62), QPointF(tx, 74))
 
-        if self._expanded:
-            painter.setPen(QPen(QColor("#ECEEF2"), 1))
-            painter.drawLine(QPointF(22, 86), QPointF(w - 22, 86))
+        # The hint stays on the fixed pill; the dropdown gets its own header.
+        hint = "点击恢复主窗口" if expanded else "悬停看详情"
+        painter.setFont(small)
+        painter.setPen(QColor(theme.FAINT))
+        metrics = painter.fontMetrics()
+        if expanded:
+            painter.drawText(QPointF(w - 22.0 - metrics.horizontalAdvance(hint), 84.0), hint)
+        else:
+            chevron_x = w - 26.0
+            text_right = chevron_x - 8.0
+            painter.drawText(QPointF(text_right - metrics.horizontalAdvance(hint), 84.0), hint)
+            chevron = QPen(QColor(theme.FAINT), 1.3)
+            chevron.setCapStyle(Qt.RoundCap)
+            chevron.setJoinStyle(Qt.RoundJoin)
+            painter.setPen(chevron)
+            painter.drawLine(QPointF(chevron_x - 3.5, 80.0), QPointF(chevron_x, 83.5))
+            painter.drawLine(QPointF(chevron_x, 83.5), QPointF(chevron_x + 3.5, 80.0))
+        painter.restore()
 
-            # Six details, arranged in two columns / three rows.
+        if expanded:
+            # The attached details sheet shares the outer card, but its tinted
+            # surface, inset hairline and fold shadow make it read as a pulled
+            # down menu rather than a continuation of the token summary.
+            header_font = QFont(self.font())
+            header_font.setPixelSize(10)
+            header_font.setWeight(QFont.DemiBold)
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor(theme.BLUE))
+            painter.drawEllipse(QRectF(20.0, region_top + 16.0, 5.0, 5.0))
+            painter.setFont(header_font)
+            painter.setPen(QColor(theme.SECONDARY))
+            painter.drawText(QPointF(31.0, region_top + 22.0), "会话详情")
+
             until = usage.get("untilThreshold") if ok else None
             count = compaction.get("count") if ok else None
             tool_count = tools.get("count") if tools.get("count") is not None else session.get("toolCalls")
@@ -383,8 +497,8 @@ class MiniWindow(QWidget):
             value_font.setPixelSize(12)
             value_font.setWeight(QFont.DemiBold)
             for row, pairs in enumerate(details):
-                label_y = 103.0 + row * 37.0
-                value_y = 121.0 + row * 37.0
+                label_y = region_top + 46.0 + row * 35.0
+                value_y = region_top + 64.0 + row * 35.0
                 for column, (label_text, value_text) in enumerate(pairs):
                     x = 22.0 if column == 0 else (w / 2.0 + 4.0)
                     painter.setFont(label_font)
@@ -397,15 +511,4 @@ class MiniWindow(QWidget):
                     value_metrics = painter.fontMetrics()
                     clipped = value_metrics.elidedText(value_text, Qt.ElideRight, int(column_width))
                     painter.drawText(QPointF(x, value_y), clipped)
-            painter.setFont(label_font)
-            painter.setPen(QColor(theme.FAINT))
-            hint = "点击恢复主窗口"
-            metrics = painter.fontMetrics()
-            painter.drawText(QPointF(w - 22.0 - metrics.horizontalAdvance(hint), 211.0), hint)
-        else:
-            hint = "悬停看详情"
-            painter.setFont(small)
-            painter.setPen(QColor(theme.FAINT))
-            metrics = painter.fontMetrics()
-            painter.drawText(QPointF(w - 22.0 - metrics.horizontalAdvance(hint), 84.0), hint)
         painter.end()

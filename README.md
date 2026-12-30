@@ -2,7 +2,7 @@
 
 **给 Unreal Engine 开发用的本地上下文 / 图片预算监控桌面 App。**
 
-![version](https://img.shields.io/badge/version-0.7.2-blue.svg)
+![version](https://img.shields.io/badge/version-0.7.3-blue.svg)
 ![license](https://img.shields.io/badge/license-MIT-green.svg)
 ![platform](https://img.shields.io/badge/platform-Windows%2010%2F11-lightgrey.svg)
 ![UI](https://img.shields.io/badge/UI-Qt%20Widgets%20%2F%20PySide6-41CD52.svg)
@@ -31,14 +31,14 @@
 - **图片压缩**：文件选择、窗口拖入、`Ctrl+V` 粘贴剪贴板截图；压成 1024px JPG 副本，原图不动；结果对话框支持复制路径、用系统看图打开原图。
 - **交接摘要**：生成交接提示词并一键复制（不会替用户向 Codex 发消息）。
 - **原生外壳**：系统托盘、关闭进托盘、全局 `Ctrl+Alt+U`、始终置顶 Mini 悬浮条、单实例唤醒、窗口位置/大小记忆、开机自启（Windows HKCU Run）。显示 Mini 时主窗口自动最小化；恢复主窗口时 Mini 自动收起。
-- **Mini 悬停详情**：鼠标移入后用 170ms 动画展开，显示自动压缩线、距压缩线、自动压缩次数、工具调用、首 token、UE 工具状态；移出自动收回。Logo 使用 1024px 原图按当前 DPI 重采样，150% / 200% 缩放不发虚。
+- **Mini 下拉详情**：鼠标移入后，顶部状态条保持不动，详情在 170ms 内向下拉出；显示自动压缩线、距压缩线、自动压缩次数、工具调用、首 token、UE 工具状态。详情区与顶部共用外卡片，但带细分界线、折页阴影和浅灰蓝底；靠近屏幕底部时会固定顶部条并改为向上展开。Logo 使用 1024px 原图按当前 DPI 重采样，150% / 200% 缩放不发虚。
 - **无需手动保存**：窗口可见时每 2 秒刷新；隐藏到托盘后自动降到 15 秒一次，空闲更省电。
 
 ![详情](docs/screenshots/native-details.png)
 
 ## 下载运行（Windows）
 
-1. 在 GitHub 的 **Releases** 下载 `UE-Context-Monitor-0.7.2-windows-x64.zip`。
+1. 在 GitHub 的 **Releases** 下载 `UE-Context-Monitor-0.7.3-windows-x64.zip`。
 2. 解压到普通目录，双击 `UE-Context-Monitor.exe`。
 3. 不需要安装 Python、Node、浏览器或 WebView2 运行时。
 
@@ -47,14 +47,14 @@
 - 关闭主窗口 = 最小化到托盘；托盘菜单可 **显示仪表盘 / 显示 Mini / 开机自启 / 退出**。
 - 按 `Ctrl+Alt+U` 显示 Mini 悬浮条，主窗口会自动最小化（Windows；其他平台的全局热键适配待补）。
 - 最小化主窗口也会自动显示 Mini；单击 Mini 恢复完整窗口；从任务栏恢复主窗口时 Mini 自动收起。
-- 鼠标移入 Mini 会展开详情，移出自动收起。
+- 鼠标移入 Mini 会向下拉出详情，移出自动收起；顶部状态条不会跟着跳动。
 - 没有 Codex 项目时，可在项目菜单点 **添加已有项目…** 选择包含 `.uproject` 的目录。
 
 > 当前可执行文件没有代码签名，Windows SmartScreen 可能提示“未知发布者”；可以选择“更多信息 → 仍要运行”，或按下面的方式从源码构建。没有签名的原因是开源项目没有购买代码签名证书。
 
 ![设置](docs/screenshots/native-settings.png)
 
-Mini 悬停后的详情：
+Mini 向下拉出后的详情（细分界线 + 折页阴影，不拆成两块）：
 
 ![Mini 悬停详情](docs/screenshots/native-mini.png)
 
@@ -171,7 +171,7 @@ Codex 会话日志 / SQLite / 项目配置
 - 改数据/解析逻辑改 `server/ue_context_monitor.py`，原生 App 和 Codex 插件同时受益。
 - 构建：`python native/build.py`。输出：
   - `dist/UE-Context-Monitor/UE-Context-Monitor.exe`（便携文件夹，直接运行）
-  - `dist/UE-Context-Monitor-0.7.2-windows-x64.zip`
+  - `dist/UE-Context-Monitor-0.7.3-windows-x64.zip`
 - GitHub Actions：`.github/workflows/windows-build.yml` 会在 push / PR 构建；打 `v*` tag 时自动创建 Release 并上传 zip。
 - 需要 Qt 原生界面、窗口行为与打包的更多细节，见 [native/README.md](native/README.md)。
 

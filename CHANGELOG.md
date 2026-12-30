@@ -1,3 +1,13 @@
+# 0.7.3 — 2026-12-30
+
+## Mini dropdown polish: fixed bar, attached details sheet
+
+- Hovering the Mini now anchors the top status bar in place and pulls the details **downward** (96 → 244 logical px, 170 ms OutCubic). Previously the whole window jumped up by 128 px and the details looked like one continuous enlarged card.
+- The dropdown remains part of the same outer card, border and rounded corners (not two floating cards). A 1 px inset hairline at the fold, an 11 px soft fold shadow and a faint blue-grey details surface separate the menu section from the white token summary. The pill now shows a small down-chevron next to `悬停看详情`; when open the hint reads `点击恢复主窗口`.
+- Added a small `会话详情` header with a blue live dot; the six metrics stay in a compact 2×3 grid.
+- The new default placement leaves room below for the dropdown. If the Mini is dragged near the bottom edge, the pill is kept fixed and the same attached sheet opens upward as a fallback instead of being clipped. The remembered position remains the collapsed top-left; drag/save logic understands both directions.
+- Verified with real cursor movement at 150% DPI: collapsed geometry `(2141, 471, 408, 96)` → expanded `(2141, 471, 408, 244)` → collapsed `(2141, 471, 408, 96)`; top-left never moves. Bottom-edge fallback: window `(80, 1143, 408, 244)`, pill anchor unchanged at screen y=1291, inside the 1392px work area.
+
 # 0.7.2 — 2026-12-30
 
 ## Mini hover details + crisp high-DPI logo
