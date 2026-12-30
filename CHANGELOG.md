@@ -1,3 +1,13 @@
+# 0.8.5 — 2026-12-31
+
+## iPhone-style Codex sidebar, continuous with the macOS-style app
+
+- Reworked the compact MCP App sidebar into an iPhone-style companion dashboard: centered context summary, large token count, compact usage badge, threshold bar, grouped metrics, tappable handoff row, image card, compact trend card and a floating four-item tab bar (状态 / 走势 / 压图 / 完整).
+- Removed the circular gauge from the first concept: the primary metric is tokens, not a percentage. The percentage is now a small status badge, while raw tokens and remaining budget stay front and center.
+- Kept visual continuity with the native macOS-style app: same app icon, blue/green palette, typography, rounded cards, handoff/chart iconography and light grouped background. The native Qt app is unchanged.
+- The compact sidebar now responds cleanly at desktop, tablet and phone widths (tested at 813, 400 and 360 CSS pixels) and uses the same live data and actions as the full dashboard, including a real token-history sparkline and estimated burn rate.
+- Version scope: the native app and the UE 续航 plugin advance to **0.8.5**. The image-compressor plugin remains **0.8.4**, so its trusted `PreToolUse` / `PostCompact` hook content hash is unchanged and no re-trust is required.
+
 # 0.8.4 — 2026-12-30
 
 ## Clean marketplace label + dedicated 图片压缩 icon
