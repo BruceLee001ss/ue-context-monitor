@@ -35,7 +35,7 @@ from image_core import (
 
 
 SERVER_NAME = "ue-context-monitor"
-SERVER_VERSION = "0.8.7"
+SERVER_VERSION = "0.8.8"
 # ``ue`` is used by the installed Codex plugin: image tools stay callable for
 # the embedded MCP App dashboard but are not advertised to the model. The
 # standalone image-compressor plugin owns the model-facing image tools.

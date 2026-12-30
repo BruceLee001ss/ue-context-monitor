@@ -1,3 +1,15 @@
+# 0.8.8 — 2026-12-31
+
+## Windows installer and uninstaller
+
+- Added a real per-user Windows Setup EXE built with Inno Setup 6. It installs the native app under `%LOCALAPPDATA%\Programs\UE-Context-Monitor`, creates Start Menu and optional desktop shortcuts, registers the app in Windows Apps & Features, and optionally installs the Codex plugins.
+- Added `uninstall.cmd` / `uninstall.ps1` for source installs and integrated the same cleanup into the Setup uninstaller: owned Codex plugins and `local-tools` marketplace, shortcuts, and the `UEContextMonitor` startup value are removed. Local history and images are preserved by default; `-RemoveUserData` removes them too.
+- Upgrades now snapshot explicit per-plugin user-level `enabled` flags and restore them after `codex plugin add`. This keeps "UE 续航 only in UE projects" from being reset to global by an update.
+- Plugins already installed at the manifest version are skipped, so upgrading the app or the UE plugin does not rewrite the image-compressor cache. The image plugin stays at 0.8.4 and its trusted hooks remain valid.
+- The installer preserves a `local-tools` marketplace managed from another location (such as a source checkout) instead of taking it over. Setup reads that ownership at install and uninstall time.
+- GitHub Actions now installs a pinned Inno Setup compiler, builds the Setup EXE, and attaches it to tagged releases. Tests: 28 passing (added installer state-helper coverage and installer input checks).
+- Version scope: native app and UE 续航 plugin are **0.8.8**; image-compressor remains **0.8.4**.
+
 # 0.8.7 — 2026-12-31
 
 ## Align the sidebar summary around one visual axis

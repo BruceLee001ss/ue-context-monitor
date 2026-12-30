@@ -29,6 +29,43 @@ jobs:
       - name: Build portable app
         run: python native/build.py
 
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          $url = "https://github.com/jrsoftware/issrc/releases/download/is-6_7_3/innosetup-6.7.3.exe"
+          $installer = Join-Path $env:RUNNER_TEMP "innosetup-6.7.3.exe"
+          Invoke-WebRequest -Uri $url -OutFile $installer
+          $hash = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($hash -ne "9c73c3bae7ed48d44112a0f48e66742c00090bdb5bef71d9d3c056c66e97b732") {
+            throw "Inno Setup download checksum mismatch: $hash"
+          }
+          $process = Start-Process -FilePath $installer -ArgumentList '/VERYSILENT','/CURRENTUSER','/SUPPRESSMSGBOXES','/NORESTART' -PassThru -Wait
+          if ($process.ExitCode -ne 0) { throw "Inno Setup installation failed: $($process.ExitCode)" }
+
+      - name: Build Windows installer
+        run: python build_installer.py
+
+      - name: Smoke-test installer
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem 'dist/installer/UE-Context-Monitor-*-Setup.exe' | Select-Object -First 1
+          if (-not $setup) { throw 'Setup EXE not found' }
+          $target = Join-Path $env:RUNNER_TEMP 'uecm-installer-smoke'
+          if (Test-Path $target) { Remove-Item $target -Recurse -Force }
+          $setupArgs = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/DIR=' + $target, '/TASKS=')
+          $install = Start-Process -FilePath $setup.FullName -ArgumentList $setupArgs -PassThru -Wait
+          if ($install.ExitCode -ne 0) { throw "Setup failed: $($install.ExitCode)" }
+          if (-not (Test-Path (Join-Path $target 'dist/UE-Context-Monitor/UE-Context-Monitor.exe'))) {
+            throw 'Installed native app missing'
+          }
+          $uninstaller = Get-ChildItem $target -Filter 'unins*.exe' | Select-Object -First 1
+          if (-not $uninstaller) { throw 'Uninstaller missing' }
+          $uninstall = Start-Process -FilePath $uninstaller.FullName -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -PassThru -Wait
+          $deadline = (Get-Date).AddSeconds(90)
+          while ((Test-Path $target) -and ((Get-Date) -lt $deadline)) { Start-Sleep -Milliseconds 500 }
+          if (Test-Path $target) { throw 'Uninstaller left files behind' }
+          Write-Host 'Installer smoke test passed.'
+
       - name: Print version
         run: python native/run.py --version
 
@@ -36,12 +73,16 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: UE-Context-Monitor-windows-x64
-          path: dist/UE-Context-Monitor-*-windows-x64.zip
+          path: |
+            dist/UE-Context-Monitor-*-windows-x64.zip
+            dist/installer/UE-Context-Monitor-*-Setup.exe
           if-no-files-found: error
 
       - name: Publish GitHub release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/UE-Context-Monitor-*-windows-x64.zip
+          files: |
+            dist/UE-Context-Monitor-*-windows-x64.zip
+            dist/installer/UE-Context-Monitor-*-Setup.exe
           generate_release_notes: true

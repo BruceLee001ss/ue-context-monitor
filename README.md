@@ -2,7 +2,7 @@
 
 **给 Unreal Engine 开发用的本地上下文 / 图片预算监控桌面 App。**
 
-![version](https://img.shields.io/badge/version-0.8.7-blue.svg)
+![version](https://img.shields.io/badge/version-0.8.8-blue.svg)
 ![license](https://img.shields.io/badge/license-MIT-green.svg)
 ![platform](https://img.shields.io/badge/platform-Windows%2010%2F11-lightgrey.svg)
 ![UI](https://img.shields.io/badge/UI-Qt%20Widgets%20%2F%20PySide6-41CD52.svg)
@@ -36,11 +36,22 @@
 
 ![详情](docs/screenshots/native-details.png)
 
-## 下载运行（Windows）
+## 下载安装（Windows）
 
-1. 在 GitHub 的 **Releases** 下载 `UE-Context-Monitor-0.8.7-windows-x64.zip`。
+### 安装版（推荐）
+
+1. 在 GitHub 的 **Releases** 下载 `UE-Context-Monitor-0.8.8-Setup.exe`。
+2. 双击安装。默认安装到 `%LOCALAPPDATA%\Programs\UE-Context-Monitor`，不需要管理员权限。
+3. 安装器会创建开始菜单快捷方式、可选桌面快捷方式，以及 Windows“设置 → 应用”的卸载入口。Codex 插件是可选任务，需要 Python 3.11+ 和 Codex Desktop/CLI；原生 App 本身不需要 Python。
+4. 卸载：打开 Windows“设置 → 应用 → UE 续航 → 卸载”，或开始菜单里的“卸载 UE 续航”。它会删除原生 App、快捷方式和 Windows 安装登记，并清理本安装拥有的 Codex 插件与 `local-tools` marketplace；本地历史与图片默认保留。
+
+### 便携版
+
+1. 在 GitHub 的 **Releases** 下载 `UE-Context-Monitor-0.8.8-windows-x64.zip`。
 2. 解压到普通目录，双击 `UE-Context-Monitor.exe`。
-3. 不需要安装 Python、Node、浏览器或 WebView2 运行时。
+3. 便携版不需要安装 Python、Node、浏览器或 WebView2 运行时。
+
+> 如果此前从源码目录运行过 `install.cmd`，安装版会保留由该目录管理的 Codex 插件，不会覆盖或重装它们。若要改由安装版管理插件，先在源码目录运行 `uninstall.cmd`，再运行安装版。
 
 首次启动后：
 
@@ -50,7 +61,7 @@
 - 鼠标移入 Mini 会向下拉出详情，移出自动收起；顶部状态条不会跟着跳动。
 - 没有 Codex 项目时，可在项目菜单点 **添加已有项目…** 选择包含 `.uproject` 的目录。
 
-> 当前可执行文件没有代码签名，Windows SmartScreen 可能提示“未知发布者”；可以选择“更多信息 → 仍要运行”，或按下面的方式从源码构建。没有签名的原因是开源项目没有购买代码签名证书。
+> 安装器和便携版可执行文件都没有代码签名，Windows SmartScreen 可能提示“未知发布者”；可以选择“更多信息 → 仍要运行”，或按下面的方式从源码构建。没有签名的原因是开源项目没有购买代码签名证书。本项目不会绕过 Windows 的安全提示。
 
 ![设置](docs/screenshots/native-settings.png)
 
@@ -76,9 +87,11 @@ python native/run.py --version
 python native/run.py --minimized              # 启动到托盘
 python -m unittest discover -s native/tests -v
 python native/build.py                         # 生成 dist/ 下的便携版和 zip
+python build_installer.py                      # 生成 Windows Setup EXE（需要 Inno Setup 6）
 ```
 
 打包依赖见 [`native/requirements-build.txt`](native/requirements-build.txt)。PyInstaller 构建时会排除 numpy、cryptography、tkinter、Qt QML/Quick/Pdf/OpenGL 等未使用依赖，并清理不用的 Qt 插件。
+安装器构建需要 [Inno Setup 6](https://jrsoftware.org/isinfo.php)；GitHub Actions 会自动安装固定版本的编译器。
 
 ## 项目结构
 
@@ -107,6 +120,10 @@ server/dashboard_server.py     Codex 插件的本地 HTTP / 独立窗口（可�
 plugins/ue-context-monitor/    独立「UE 续航」Codex 插件（MCP + skill）
 plugins/image-compressor/      独立「图片压缩」Codex 插件（MCP + hook + skill）
 .agents/plugins/marketplace.json  本地 marketplace（同时列出两个插件）
+install.ps1 / install.cmd      源码安装、升级、快捷方式
+uninstall.ps1 / uninstall.cmd  清理 Codex 集成、快捷方式、开机自启；-RemoveUserData 可删数据
+installer/                     Inno Setup 安装器脚本、简体中文语言文件和 codex_state.py
+build_installer.py             Setup EXE 构建入口
 docs/codex-plugin.md           Codex 插件完整说明
 licenses/                      LGPL-3.0 / GPL-3.0 / Python 许可证全文
 ```
@@ -193,7 +210,7 @@ enabled = true
 - Codex 的 UE 插件必须自包含，所以 `plugins/ue-context-monitor/server/` 镜像 `server/` 中的 Python 文件与 `dashboard.html`；修改共享代码后同步镜像，`build_release.py` 和测试都会检查两份一致。
 - 构建：`python native/build.py`。输出：
   - `dist/UE-Context-Monitor/UE-Context-Monitor.exe`（便携文件夹，直接运行）
-- `dist/UE-Context-Monitor-0.8.7-windows-x64.zip`
+- `dist/UE-Context-Monitor-0.8.8-windows-x64.zip`
 - GitHub Actions：`.github/workflows/windows-build.yml` 会在 push / PR 构建；打 `v*` tag 时自动创建 Release 并上传 zip。
 - 需要 Qt 原生界面、窗口行为与打包的更多细节，见 [native/README.md](native/README.md)。
 

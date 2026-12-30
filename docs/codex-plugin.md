@@ -20,6 +20,8 @@ Codex 集成已经拆成两个可以分别启用的插件，它们都登记在�
 
 需要 Windows 10/11、Python 3.11+（带 Windows `py` 启动器）、Codex 桌面版或 Codex CLI。
 
+> 推荐使用 GitHub Release 里的 Windows Setup EXE。安装向导中的 Codex 集成任务会调用 `install.ps1`，卸载入口在 Windows“设置 → 应用 → UE 续航”，或开始菜单。下面是从源码目录安装/手动安装的步骤。
+
 1. 下载或 clone 整个仓库
 2. 双击 **`install.cmd`**
 3. 安装器会：
@@ -39,6 +41,13 @@ Codex 集成已经拆成两个可以分别启用的插件，它们都登记在�
 > 安装时如果 Codex 正在运行，插件缓存可能被占用。完全退出 Codex 后重新运行 `install.cmd`。
 
 > **从 0.8.3 或更早版本升级：** marketplace 名已从 `ue-context-monitor` 改为 `local-tools`。安装器会尝试移除旧插件登记；如果旧缓存被运行中的 Codex 占用，先完全退出 Codex 再运行一次。已有的项目级插件配置也应把 `ue-context-monitor@ue-context-monitor` 改成 `ue-context-monitor@local-tools`。
+
+> **0.8.8 起的升级行为：** 安装器会保存每个插件显式的用户级 `enabled` 开关，并在 `codex plugin add` 之后恢复，所以“UE 续航全局关闭、只在 UE 项目启用”不会被升级重置。已安装且版本相同的插件会跳过重装，避免无谓改写缓存；例如升级 UE 插件时，图片压缩 0.8.4 及其 hook 信任保持不变。安装器也不会抢占已由其他目录管理的 `local-tools` marketplace。
+
+### 卸载
+
+- **Setup 安装版：** 在 Windows“设置 → 应用 → UE 续航”里卸载。Setup 会删除原生 App、快捷方式和“应用和功能”登记；同时清理由该安装目录管理的 Codex 插件、`local-tools` marketplace、开机启动项。历史、图片和窗口状态默认保留。
+- **源码目录安装：** 运行 `uninstall.cmd`。它清理 Codex 插件、`local-tools` marketplace、由本次安装创建的快捷方式和开机启动项，但不会删除源码目录。附加 `-RemoveUserData` 可删除 `%USERPROFILE%\.codex\ue-context-monitor` 以及 App 的 Qt 窗口设置。
 
 ### 手动安装
 

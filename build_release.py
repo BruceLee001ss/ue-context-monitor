@@ -31,6 +31,8 @@ def main() -> int:
         "plugins/image-compressor/server/image_server.py",
         "plugins/image-compressor/server/image_core.py",
         "plugins/image-compressor/hooks/image_guard.py",
+        "installer/codex_state.py",
+        "build_installer.py",
         "build_release.py",
     ):
         ast.parse((ROOT / py).read_text(encoding="utf-8"))

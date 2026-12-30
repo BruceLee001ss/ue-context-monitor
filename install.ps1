@@ -12,11 +12,52 @@ $ErrorActionPreference = 'Continue'
 $PluginRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Marketplace = 'local-tools'
 $PluginIds = @('ue-context-monitor', 'image-compressor')
+$CodexStateHelper = Join-Path $PluginRoot 'installer\codex_state.py'
+$UninstallCmd = Join-Path $PluginRoot 'uninstall.cmd'
 
 function Step([string]$Text) { Write-Host "`n==> $Text" -ForegroundColor Cyan }
 function Fail([string]$Text) {
     Write-Host "`n[错误] $Text" -ForegroundColor Red
     exit 1
+}
+
+function Get-ConfigPath {
+    if ($env:CODEX_HOME) { return (Join-Path $env:CODEX_HOME 'config.toml') }
+    return (Join-Path $HOME '.codex\config.toml')
+}
+
+function Get-TomlSectionBody {
+    param([string]$Text, [string]$Header)
+    $pattern = '(?ms)^' + [regex]::Escape($Header) + '[ \t]*\r?\n(.*?)(?=^\[|\z)'
+    $match = [regex]::Match($Text, $pattern)
+    if (-not $match.Success) { return $null }
+    return $match.Groups[1].Value
+}
+
+function Get-MarketplaceSource {
+    param([string]$Name)
+    $config = Get-ConfigPath
+    if (-not (Test-Path -LiteralPath $config)) { return $null }
+    try {
+        $text = [IO.File]::ReadAllText($config, [Text.Encoding]::UTF8)
+    } catch {
+        return $null
+    }
+    $body = Get-TomlSectionBody -Text $text -Header "[marketplaces.$Name]"
+    if ($null -eq $body) { return $null }
+    $match = [regex]::Match($body, '(?m)^\s*source\s*=\s*(?:"([^"]*)"|''([^'']*)'')')
+    if (-not $match.Success) { return $null }
+    if ($match.Groups[1].Success) { return $match.Groups[1].Value }
+    return $match.Groups[2].Value
+}
+
+function Get-NormalizedPath {
+    param([string]$Path)
+    if (-not $Path) { return '' }
+    $value = $Path.Trim()
+    if ($value.StartsWith('\\?\')) { $value = $value.Substring(4) }
+    try { $value = [IO.Path]::GetFullPath($value) } catch {}
+    return $value.TrimEnd('\', '/').ToLowerInvariant()
 }
 
 Write-Host '========================================' -ForegroundColor DarkGray
@@ -135,90 +176,168 @@ if ($running) {
 }
 
 # ---------------------------------------------------------------------------
-# 4. Register the local marketplace and install the plugin
+# 4. Register the local marketplace and install/update the plugins
 
-Step '注册本地插件市场'
-$marketplaceOut = & $codex plugin marketplace add $PluginRoot --json 2>&1 | Out-String
-$marketplaceCode = $LASTEXITCODE
-if ($marketplaceCode -ne 0) {
-    # Re-running the installer on an already-added marketplace is expected to fail.
-    Write-Host $marketplaceOut.Trim() -ForegroundColor DarkGray
-    Write-Host '（如果该 marketplace 已存在，会忽略这个错误并继续）' -ForegroundColor DarkGray
+$expectedRoot = Get-NormalizedPath $PluginRoot
+$existingSource = Get-MarketplaceSource $Marketplace
+$marketplaceState = 'missing'
+if ($existingSource) {
+    if ((Get-NormalizedPath $existingSource) -eq $expectedRoot) { $marketplaceState = 'match' }
+    else { $marketplaceState = 'foreign' }
 }
 
-# 0.8.4 renamed the marketplace from ue-context-monitor to local-tools. Remove
-# legacy plugin registrations/cache entries when possible; if Codex is holding
-# the old cache, the caller is already warned to quit and retry.
-Step '清理旧版 marketplace 登记（如有）'
-$legacyMarketplace = 'ue-context-monitor'
-foreach ($legacyId in @('ue-context-monitor', 'image-compressor')) {
-    & $codex plugin remove "$legacyId@$legacyMarketplace" --json 2>$null | Out-Null
-}
-& $codex plugin marketplace remove $legacyMarketplace --json 2>$null | Out-Null
+if ($marketplaceState -eq 'foreign') {
+    Step 'Codex 插件由其他目录管理'
+    Write-Host '检测到 local-tools marketplace 指向另一个位置：' -ForegroundColor Yellow
+    Write-Host "  $existingSource" -ForegroundColor DarkGray
+    Write-Host '本次安装保留现有 Codex 插件，不覆盖、不重装，也不影响当前插件缓存和 hook 信任。' -ForegroundColor Yellow
+    Write-Host '如需由本次安装接管插件，请先在原位置卸载 Codex 插件，再重新运行本安装器。' -ForegroundColor DarkGray
+} else {
+    if (-not (Test-Path -LiteralPath $CodexStateHelper)) {
+        Fail "缺少安装器辅助文件：$CodexStateHelper"
+    }
+    $scopeState = Join-Path ([IO.Path]::GetTempPath()) ('ucm-plugin-scope-' + [guid]::NewGuid().ToString('N') + '.json')
+    & $py.Exe @pyPrefix $CodexStateHelper snapshot $scopeState @PluginIds
+    if ($LASTEXITCODE -ne 0) {
+        Fail '无法记录 Codex 插件当前的开关状态。请检查 config.toml 是否可读，然后重试。'
+    }
 
-function Install-CodexPlugin {
-    param([string]$Id)
-    Step "安装 $Id 插件"
-    $addOut = & $codex plugin add "$Id@$Marketplace" --json 2>&1 | Out-String
-    $addCode = $LASTEXITCODE
-    if ($addOut) { Write-Host $addOut.Trim() -ForegroundColor DarkGray }
+    function Restore-PluginScope {
+        & $py.Exe @pyPrefix $CodexStateHelper restore $scopeState 2>$null | Out-Null
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host '[提示] 未能在插件更新后恢复原有全局开关；项目级启用配置不受影响。' -ForegroundColor Yellow
+        }
+    }
 
-    if ($addCode -ne 0) {
-        # If Codex is running and an old copy is already installed, the cache can
-        # be locked. Report accurately and ask for a full restart.
-        $installed = $false
-        try {
-            $listOut = & $codex plugin list --json 2>$null | Out-String
-            $listObj = $listOut | ConvertFrom-Json
-            $match = @($listObj.installed) | Where-Object { $_.name -eq $Id -and $_.installed } | Select-Object -First 1
-            if ($match) { $installed = $true }
-        } catch {}
-
-        if ($installed) {
-            Write-Host "`n插件 $Id 已存在于 Codex 中，但这次更新没有写入缓存（通常是 Codex 正在占用）。" -ForegroundColor Yellow
-            Write-Host '请完全退出 Codex 桌面版后，再次双击 install.cmd。' -ForegroundColor Yellow
-        } else {
-            Fail "安装 $Id 失败。请把上面的错误信息发给插件作者；常见原因是 Codex 正在运行导致插件缓存被占用，退出 Codex 后重试。"
+    if ($marketplaceState -eq 'missing') {
+        Step '注册本地插件市场'
+        $marketplaceOut = & $codex plugin marketplace add $PluginRoot --json 2>&1 | Out-String
+        if ($LASTEXITCODE -ne 0) {
+            # Re-running the installer on an already-added marketplace is expected to fail.
+            Write-Host $marketplaceOut.Trim() -ForegroundColor DarkGray
+            Write-Host '（如果该 marketplace 已存在，会忽略这个错误并继续）' -ForegroundColor DarkGray
         }
     } else {
-        Write-Host "插件 $Id 安装命令已成功。" -ForegroundColor Green
+        Step '本地插件市场已指向当前安装位置'
+        Write-Host "local-tools -> $PluginRoot" -ForegroundColor Green
     }
-}
 
-Step '安装 UE 续航 与 图片压缩 插件'
-foreach ($pluginId in $PluginIds) {
-    Install-CodexPlugin -Id $pluginId
+    # 0.8.4 renamed the marketplace from ue-context-monitor to local-tools. Remove
+    # legacy plugin registrations/cache entries when possible; if Codex is holding
+    # the old cache, the caller is already warned to quit and retry.
+    Step '清理旧版 marketplace 登记（如有）'
+    $legacyMarketplace = 'ue-context-monitor'
+    foreach ($legacyId in @('ue-context-monitor', 'image-compressor')) {
+        & $codex plugin remove "$legacyId@$legacyMarketplace" --json 2>$null | Out-Null
+    }
+    & $codex plugin marketplace remove $legacyMarketplace --json 2>$null | Out-Null
+
+    function Get-InstalledPluginRecord {
+        param([string]$Id)
+        try {
+            $listOut = & $codex plugin list --json 2>$null | Out-String
+            if ($LASTEXITCODE -ne 0 -or -not $listOut.Trim()) { return $null }
+            $listObj = $listOut | ConvertFrom-Json
+            return @($listObj.installed) | Where-Object { $_.pluginId -eq "$Id@$Marketplace" -and $_.installed } | Select-Object -First 1
+        } catch {
+            return $null
+        }
+    }
+
+    function Install-CodexPlugin {
+        param([string]$Id)
+        Step "检查 $Id 插件"
+        $manifest = Join-Path $PluginRoot "plugins\$Id\.codex-plugin\plugin.json"
+        $wantedVersion = [string](Get-Content -LiteralPath $manifest -Raw -Encoding UTF8 | ConvertFrom-Json).version
+        $current = Get-InstalledPluginRecord -Id $Id
+        if ($current -and [string]$current.version -eq $wantedVersion) {
+            Write-Host "插件 $Id 已是 $wantedVersion，跳过重装（保留当前缓存和 hook 信任）。" -ForegroundColor Green
+            Restore-PluginScope
+            return
+        }
+
+        $addOut = & $codex plugin add "$Id@$Marketplace" --json 2>&1 | Out-String
+        $addCode = $LASTEXITCODE
+        Restore-PluginScope
+        if ($addOut) { Write-Host $addOut.Trim() -ForegroundColor DarkGray }
+
+        if ($addCode -ne 0) {
+            # If Codex is running and an old copy is already installed, the cache can
+            # be locked. Report accurately and ask for a full restart.
+            $installed = $false
+            $match = Get-InstalledPluginRecord -Id $Id
+            if ($match) { $installed = $true }
+
+            if ($installed) {
+                Write-Host "`n插件 $Id 已存在于 Codex 中，但这次更新没有写入缓存（通常是 Codex 正在占用）。" -ForegroundColor Yellow
+                Write-Host '请完全退出 Codex 桌面版后，再次双击 install.cmd。' -ForegroundColor Yellow
+            } else {
+                Fail "安装 $Id 失败。请把上面的错误信息发给插件作者；常见原因是 Codex 正在运行导致插件缓存被占用，退出 Codex 后重试。"
+            }
+        } else {
+            Write-Host "插件 $Id 安装命令已成功。" -ForegroundColor Green
+        }
+    }
+
+    Step '安装或更新 UE 续航 与 图片压缩 插件'
+    foreach ($pluginId in $PluginIds) {
+        Install-CodexPlugin -Id $pluginId
+    }
+    Restore-PluginScope
+    Remove-Item -LiteralPath $scopeState -Force -ErrorAction SilentlyContinue
 }
 
 # ---------------------------------------------------------------------------
-# 5. Desktop shortcut for the standalone window
+# 5. Desktop / Start Menu shortcuts
 
 if (-not $NoShortcut) {
-    Step '创建桌面快捷方式'
+    Step '创建快捷方式'
     $nativeExe = Join-Path $PluginRoot 'dist\UE-Context-Monitor\UE-Context-Monitor.exe'
     $pythonw = Join-Path (Split-Path -Parent $py.SystemExe) 'pythonw.exe'
     $server = Join-Path $PluginRoot 'server\dashboard_server.py'
     $icon = Join-Path $PluginRoot 'assets\icon.ico'
     if ((Test-Path -LiteralPath $nativeExe) -or ((Test-Path -LiteralPath $pythonw) -and (Test-Path -LiteralPath $server))) {
         try {
-            $desktop = [Environment]::GetFolderPath('Desktop')
-            $ws = New-Object -ComObject WScript.Shell
-            $shortcut = $ws.CreateShortcut((Join-Path $desktop 'UE 续航.lnk'))
+            $target = $null
+            $arguments = ''
+            $workingDirectory = $PluginRoot
+            $shortcutIcon = $icon
+            $description = 'UE 续航 - standalone dashboard'
             if (Test-Path -LiteralPath $nativeExe) {
-                $shortcut.TargetPath = $nativeExe
-                $shortcut.Arguments = ''
-                $shortcut.WorkingDirectory = Split-Path -Parent $nativeExe
-                $shortcut.IconLocation = "$nativeExe,0"
-                $shortcut.Description = 'UE 续航 - 原生桌面 App'
+                $target = $nativeExe
+                $workingDirectory = Split-Path -Parent $nativeExe
+                $shortcutIcon = $nativeExe
+                $description = 'UE 续航 - 原生桌面 App'
             } else {
-                $shortcut.TargetPath = $pythonw
-                $shortcut.Arguments = '"' + $server + '" --tray'
-                $shortcut.WorkingDirectory = $PluginRoot
-                if (Test-Path -LiteralPath $icon) { $shortcut.IconLocation = "$icon,0" }
-                $shortcut.Description = 'UE 续航 - standalone dashboard'
+                $target = $pythonw
+                $arguments = '"' + $server + '" --tray'
             }
-            $shortcut.Save()
-            Write-Host "桌面快捷方式已创建：UE 续航" -ForegroundColor Green
+
+            $desktop = [Environment]::GetFolderPath('Desktop')
+            $startMenu = Join-Path ([Environment]::GetFolderPath('Programs')) 'UE 续航'
+            $ws = New-Object -ComObject WScript.Shell
+            New-Item -ItemType Directory -Force -Path $startMenu | Out-Null
+
+            foreach ($shortcutPath in @((Join-Path $desktop 'UE 续航.lnk'), (Join-Path $startMenu 'UE 续航.lnk'))) {
+                $shortcut = $ws.CreateShortcut($shortcutPath)
+                $shortcut.TargetPath = $target
+                $shortcut.Arguments = $arguments
+                $shortcut.WorkingDirectory = $workingDirectory
+                $shortcut.IconLocation = "$shortcutIcon,0"
+                $shortcut.Description = $description
+                $shortcut.Save()
+            }
+
+            if (Test-Path -LiteralPath $UninstallCmd) {
+                $uninstall = $ws.CreateShortcut((Join-Path $startMenu '卸载 UE 续航.lnk'))
+                $uninstall.TargetPath = $UninstallCmd
+                $uninstall.Arguments = ''
+                $uninstall.WorkingDirectory = $PluginRoot
+                $uninstall.IconLocation = "$shortcutIcon,0"
+                $uninstall.Description = '卸载 UE 续航并清理 Codex 集成'
+                $uninstall.Save()
+            }
+            Write-Host '桌面与开始菜单快捷方式已创建：UE 续航' -ForegroundColor Green
         } catch {
             Write-Host "创建快捷方式失败（不影响插件）：$($_.Exception.Message)" -ForegroundColor Yellow
         }
@@ -238,7 +357,7 @@ Write-Host '     （图片压缩与 UE 续航 现在是两个独立插件，可�
 Write-Host '  3. 新开对话，输入：看下 UE 续航'
 Write-Host '     （返回短文字摘要；要打开完整界面，说：打开 UE 仪表盘）'
 Write-Host '  4. 压图测试：这张图太大，先压一下再看'
-Write-Host '  5. 双击桌面 UE 续航 可打开原生 App'
+Write-Host '  5. 从桌面或开始菜单打开 UE 续航 原生 App'
 Write-Host ''
 Write-Host '设置自动压缩阈值：先打开仪表盘或独立窗口 → 设置 → 保存；新对话生效。'
 Write-Host ''
