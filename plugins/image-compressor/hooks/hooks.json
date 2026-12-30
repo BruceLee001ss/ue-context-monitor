@@ -1,5 +1,5 @@
 {
-  "description": "Compress view_image inputs locally and block duplicate image reads in the same context cycle.",
+  "description": "Image compressor hooks: optimize view_image inputs locally and block duplicate image reads in the same context cycle.",
   "hooks": {
     "PreToolUse": [
       {

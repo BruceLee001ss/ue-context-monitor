@@ -1,0 +1,38 @@
+{
+  "name": "ue-context-monitor",
+  "version": "0.8.1",
+  "description": "Local UE context monitor for Codex Desktop: token/compaction status, threshold settings, error explanations, EngineWire budget, log digests, and handoff summaries.",
+  "author": {
+    "name": "Local"
+  },
+  "license": "MIT",
+  "keywords": [
+    "unreal",
+    "ue",
+    "context",
+    "monitor",
+    "token",
+    "handoff"
+  ],
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "UE 续航",
+    "shortDescription": "监控 UE 上下文、自动压缩与交接摘要",
+    "longDescription": "为 Unreal Engine 的 Codex 对话提供上下文监控：查看用量与自动压缩、设置阈值、解释 413 / 内容拦截 / 假 tool_call、EngineWire 预算、日志摘要与交接摘要。图片压缩由独立的「图片压缩」插件提供。",
+    "developerName": "Local",
+    "category": "Productivity",
+    "capabilities": [
+      "Interactive",
+      "Read",
+      "Write"
+    ],
+    "defaultPrompt": [
+      "看下 UE 续航",
+      "打开 UE 仪表盘"
+  ],
+    "brandColor": "#007AFF",
+    "composerIcon": "./assets/icon.png",
+    "logo": "./assets/logo.png"
+  }
+}

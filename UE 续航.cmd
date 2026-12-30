@@ -1,5 +1,10 @@
 @echo off
 setlocal
+set "NATIVE=%~dp0dist\UE-Context-Monitor\UE-Context-Monitor.exe"
+if exist "%NATIVE%" (
+  start "" "%NATIVE%"
+  exit /b
+)
 where py >nul 2>nul
 if not errorlevel 1 (
   start "" pyw -3 "%~dp0server\dashboard_server.py" --tray

@@ -1,3 +1,19 @@
+# 0.8.1 — 2026-12-30
+
+## Codex integration split: 图片压缩 + UE 续航
+
+- Split the optional Codex integration into two independently togglable plugins in the same `ue-context-monitor` marketplace:
+  - **图片压缩** (`image-compressor`): standalone MCP server exposing `compress_image` and `open_image_original`, plus its own `PreToolUse` / `PostCompact` hook, skill and icons. The plugin folder is self-contained.
+  - **UE 续航** (`ue-context-monitor`): keeps project/session context monitoring, dashboard, threshold, log digest, EngineWire budget, MCP health and handoff tools. Its manifest no longer declares hooks and its folder is self-contained.
+- The UE MCP server runs with `UE_CONTEXT_MONITOR_SURFACE=ue`, which lists 11 UE tools and hides `ue_compress_image` / `ue_open_image` from the model. Those two handlers stay callable internally so the legacy MCP App dashboard's image card continues to work; the native app still calls them through the shared core.
+- Extracted image compression, original-image opening and hook-ledger storage into `server/image_core.py`. The native app, legacy UE server and image plugin share the implementation; both plugins carry byte-identical copies and the test suite enforces that.
+- Both plugins now live under `plugins/<name>/` with their own manifests, skills and required server files. Codex no longer caches the repo's `.git`, `dist`, docs or native app: the UE plugin cache dropped from 122.0 MB to 1.0 MB and the image plugin cache is 0.44 MB.
+- `install.ps1` now installs both plugins and prefers the native `UE-Context-Monitor.exe` when creating the desktop shortcut (legacy browser fallback kept). `UE 续航.cmd` also prefers the native executable.
+- Documented per-project activation: install both, optionally disable the UE plugin at user level, and set `[plugins."ue-context-monitor@ue-context-monitor"] enabled = true` in a trusted UE project's `.codex/config.toml`. The image plugin can stay globally enabled.
+- Tests: added split-plugin coverage for manifests, shared-module parity, image compression, the model-facing UE tool surface, the image MCP server protocol, and the image hook (compress → block duplicate → reset after compact). `python -m unittest discover -s native/tests` now runs 17 tests. An isolated `CODEX_HOME` install via `install.ps1` completed for both plugins and produced only self-contained plugin folders.
+- Release hygiene: `build_release.py` now excludes PyInstaller's ignored `build/` intermediates and internal `docs/superpowers` mockups, and validates both plugin folders plus shared-module parity. The source archive drops from 15.2 MB to 2.18 MB.
+- Codex loading was verified with the bundled CLI: `image-compressor@ue-context-monitor` and `ue-context-monitor@ue-context-monitor` install side by side; a project-level `enabled = true` overrides user-level `enabled = false`. The new image hook still needs the normal `/hooks` trust approval inside Codex after a full restart.
+
 # 0.7.3 — 2026-12-30
 
 ## Mini dropdown polish: fixed bar, attached details sheet

@@ -1,11 +1,11 @@
 ---
 name: ue-context-monitor
-description: Monitor the Unreal Engine Codex context window, diagnose 413 / content_blocked / missing-tool-call failures, set the auto-compaction threshold, limit image context and digest large UE logs. Use when the user mentions UE context, auto-compaction, slow turns or MCP health; before reading local images or large UBT/Editor logs in a UE project.
+description: Monitor the Unreal Engine Codex context window, diagnose 413 / content_blocked / missing-tool-call failures, set the auto-compaction threshold and digest large UE logs. Use when the user mentions UE context, auto-compaction, slow turns or MCP health; before reading large UBT/Editor logs in a UE project.
 ---
 
 # UE 续航
 
-This plugin reads the local Codex session for the current Unreal Engine project. It is read-only except for an explicitly requested threshold setting and local image copies.
+This plugin reads the local Codex session for the current Unreal Engine project. It is read-only except for an explicitly requested threshold setting.
 When calling any UE 续航 tool that accepts `project_path`, pass the project root (normally the current working directory, or the `.uproject` path). Do not rely on the fallback to the most recent Codex thread when multiple projects are open.
 
 ## Tools
@@ -13,21 +13,15 @@ When calling any UE 续航 tool that accepts `project_path`, pass the project ro
 - `ue_context_status` — check current context tokens, distance to the auto-compaction threshold, last compaction, tool calls, embedded-image size, and warnings. It returns a short text summary only (do not attach the large dashboard for an ordinary “看下 UE 上下文”).
 - `ue_show_dashboard` — use only when the user explicitly asks for the dashboard/panel/监控面板. It opens the full UE 续航 MCP App in the right-side panel (fullscreen display mode). The app has a 「在右侧打开 / 回到对话」 mode button and a 「独立窗口」 button. Codex also exposes it as a thread entrypoint when supported.
 - `ue_open_dashboard_window` — open the standalone local window (no address bar) when the user says “打开独立窗口 / 弹出面板 / 独立窗口”. This also works without the MCP App card.
-- `ue_open_image` — open the original local image in the system image viewer when the user asks to see the original (after a compressed copy was shown). It opens a window only; do not use `view_image` again for the original.
-- `ue_compress_image` — make a 1024px JPEG copy without touching the original; returns the new absolute path.
 - `ue_digest_log` — digest a large UBT / Live Coding / UnrealEditor / crash log locally before reading it. Returns unique error/fatal groups with count, first/last line, timestamps, example, stack context and short tail — bounded by max_chars. It never returns the raw log.
 - `ue_enginewire_budget` — only when the user explicitly asks to optimize/undo EngineWire context: check/apply/revert the project's `NativeMCPInstructions` budget text (never overwrites a custom value; reverting removes only UE 续航's line). 重启 UE 编辑器后生效。
 - `ue_mcp_health` — test the local UE MCP endpoints (EngineWire on port 3000, built-in UE MCP on 8000).
 - `ue_set_auto_compact_threshold` — use only when the user explicitly asks to change the threshold. Pass `project_path`. It writes that project's `.codex/config.toml`; new conversations pick it up.
 - `ue_handoff_prompt` — obtain the prompt for a progress handoff summary.
 
-## Image rules
+## Images
 
-Before any `view_image` of a local image in a UE task, call `ue_compress_image` with its path, then call `view_image` on the returned output path. Do not call `view_image` on the original as well.
-
-The plugin's PreToolUse hook also compresses `view_image` inputs automatically and denies an identical image (same SHA-256) after its first read in the current context cycle. If the hook denies a duplicate, do not retry or work around it; use the image already in context, or tell the user to start a new conversation after compaction. After a compact, the duplicate state resets.
-
-For a screenshot the user attached to chat, do not call `view_image` again unless it is actually needed; the attachment is already in context.
+图片压缩、原图查看和重复 `view_image` 拦截由独立的 **图片压缩**（`image-compressor`）插件负责。如果当前会话提供了 `compress_image`，在查看本地图片前先用它，再对返回的压缩路径调用 `view_image`；如果不可用，请让用户启用「图片压缩」插件。不要把 UE 插件内部仅供旧仪表盘使用的图片工具当作模型工具。
 
 ## Log rules
 
@@ -53,7 +47,7 @@ EngineWire 0.6 exposes one `unreal` gateway tool with `search`, `describe`, `exe
 
 ## When status shows a warning
 
-- `413` / payload too large — images or request body are too large. Use `ue_compress_image`; for a long session suggest a new conversation with a handoff summary.
+- `413` / payload too large — images or request body are too large. If the image plugin's `compress_image` is available, use it; for a long session suggest a new conversation with a handoff summary.
 - `content_blocked` — upstream content-safety block. Stop retrying the same request; suggest a new conversation without the old images.
 - `fake_tool_call` — the model wrote `to=mcp…` in prose but made no real tool call. Suggest `/mcp reconnect`; if that fails, start a new conversation.
 - `threshold_reached` / `threshold_close` — offer to generate a handoff summary and start a new conversation.

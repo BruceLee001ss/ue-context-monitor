@@ -39,7 +39,7 @@
 
 ### 2. SKILL.md
 
-`skills/ue-context-monitor/SKILL.md` 增加了同样的 **EngineWire `unreal` gateway context budget** 规则。
+`plugins/ue-context-monitor/skills/ue-context-monitor/SKILL.md` 增加了同样的 **EngineWire `unreal` gateway context budget** 规则。
 
 ### 3. 自己的 MCP initialize instructions
 

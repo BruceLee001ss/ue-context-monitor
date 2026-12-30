@@ -8,9 +8,6 @@ machine.
 
 from __future__ import annotations
 
-import base64
-import binascii
-import io
 import json
 import os
 import re
@@ -25,20 +22,25 @@ from pathlib import Path
 from typing import Any, Iterable
 
 try:
-    from PIL import Image, ImageOps, UnidentifiedImageError
-except Exception:  # Pillow is required for compression; status still works without it.
-    Image = None  # type: ignore
-    ImageOps = None  # type: ignore
-    UnidentifiedImageError = Exception  # type: ignore
-
-try:
     import requests
 except Exception:  # pragma: no cover - health checks degrade to unavailable
     requests = None  # type: ignore
 
+from image_core import (
+    compress_image_base64,
+    compress_image_path,
+    load_hook_state,
+    open_local_image,
+)
+
 
 SERVER_NAME = "ue-context-monitor"
-SERVER_VERSION = "0.7.3"
+SERVER_VERSION = "0.8.1"
+# ``ue`` is used by the installed Codex plugin: image tools stay callable for
+# the embedded MCP App dashboard but are not advertised to the model. The
+# standalone image-compressor plugin owns the model-facing image tools.
+SURFACE = (os.environ.get("UE_CONTEXT_MONITOR_SURFACE") or "all").strip().lower()
+IMAGE_TOOL_NAMES = frozenset({"ue_compress_image", "ue_open_image"})
 UI_URI = "ui://ue-context-monitor/dashboard.html"
 HERE = Path(__file__).resolve().parent
 DASHBOARD_PATH = HERE / "dashboard.html"
@@ -76,11 +78,8 @@ CODEX_HOME = Path(os.environ.get("CODEX_HOME") or (Path.home() / ".codex"))
 DATA_HOME = Path(os.environ.get("UE_CONTEXT_MONITOR_DATA") or (Path.home() / ".codex" / "ue-context-monitor"))
 WARN_BEFORE = int(os.environ.get("UE_CONTEXT_MONITOR_WARN_BEFORE", "15000"))
 DANGER_BEFORE = int(os.environ.get("UE_CONTEXT_MONITOR_DANGER_BEFORE", "5000"))
-MAX_IMAGE_SIDE = 1024
-DEFAULT_JPEG_QUALITY = 80
 IMAGE_RECOMMENDED_BYTES = 1_000_000
 
-SUPPORTED_IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff"}
 FAKE_CALL_RE = re.compile(r"\bto\s*=\s*(?:mcp__[\w.]+|unreal\b[\w.]*|functions?\.[\w.]*)", re.I)
 DATA_IMAGE_RE = re.compile(rb"data:image/[A-Za-z0-9.+\-]+;base64,([A-Za-z0-9+/=]+)")
 
@@ -1337,150 +1336,6 @@ def get_mcp_health(project: str, force: bool = False) -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
-# image compression
-
-
-def _open_image_bytes(data: bytes):
-    if Image is None:
-        raise RuntimeError("Pillow 未安装")
-    return Image.open(io.BytesIO(data))
-
-
-def _to_rgb(im):
-    # Preserve orientation, composite transparency onto white before JPEG.
-    if ImageOps is not None:
-        try:
-            im = ImageOps.exif_transpose(im)
-        except Exception:
-            pass
-    if im.mode in ("RGBA", "LA") or (im.mode == "P" and "transparency" in im.info):
-        rgba = im.convert("RGBA")
-        bg = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
-        bg.alpha_composite(rgba)
-        return bg.convert("RGB")
-    if im.mode != "RGB":
-        return im.convert("RGB")
-    return im
-
-
-def compress_image_bytes(data: bytes, output: Path, max_side: int = MAX_IMAGE_SIDE, quality: int = DEFAULT_JPEG_QUALITY) -> dict[str, Any]:
-    if Image is None:
-        raise RuntimeError("Pillow 未安装；请先 pip install pillow")
-    output.parent.mkdir(parents=True, exist_ok=True)
-    im = _open_image_bytes(data)
-    with im:
-        src_w, src_h = im.size
-        rgb = _to_rgb(im)
-        w, h = rgb.size
-        if max(w, h) > max_side:
-            ratio = max_side / float(max(w, h))
-            new_size = (max(1, round(w * ratio)), max(1, round(h * ratio)))
-            rgb = rgb.resize(new_size, Image.Resampling.LANCZOS)
-        tmp = output.with_name(output.name + f".{os.getpid()}.tmp")
-        try:
-            rgb.save(tmp, "JPEG", quality=quality, optimize=True, progressive=True)
-            os.replace(tmp, output)
-        finally:
-            try:
-                tmp.unlink()
-            except FileNotFoundError:
-                pass
-        return {"width": rgb.width, "height": rgb.height, "sourceWidth": src_w, "sourceHeight": src_h, "outputPath": str(output)}
-
-
-def compress_image_path(path: str, max_side: int = 1024, quality: int = 80, output: str | None = None) -> dict[str, Any]:
-    src = Path(clean_path(path))
-    if not src.is_file():
-        raise FileNotFoundError(f"图片不存在：{path}")
-    before = src.stat().st_size
-    out = Path(clean_path(output)) if output else src.with_name(src.stem + "_small.jpg")
-    if out.resolve() == src.resolve():
-        raise ValueError("输出路径不能和原图相同（原图永远不会被覆盖）")
-    data = src.read_bytes()
-    meta = compress_image_bytes(data, out, max_side=max_side, quality=quality)
-    after = out.stat().st_size
-    percent = round((1 - after / before) * 100, 1) if before else 0
-    return {
-        "ok": True,
-        "input": {"path": str(src), "bytes": before},
-        "output": {"path": str(out), "bytes": after, "width": meta["width"], "height": meta["height"]},
-        "maxSide": max_side,
-        "quality": quality,
-        "savedBytes": before - after,
-        "savedPercent": percent,
-        "noSaving": after >= before,
-        "message": f"{src.name} → {out.name}：{_fmt_bytes(before)} → {_fmt_bytes(after)}（{'+' if percent < 0 else '−'}{abs(percent):.1f}%）",
-        "originalUntouched": True,
-    }
-
-
-def compress_image_base64(data_b64: str, filename: str | None = None, max_side: int = 1024, quality: int = 80, output: str | None = None) -> dict[str, Any]:
-    payload = data_b64.strip()
-    if payload.startswith("data:"):
-        comma = payload.find(",")
-        if comma >= 0:
-            payload = payload[comma + 1 :]
-    try:
-        raw = base64.b64decode(payload, validate=False)
-    except (binascii.Error, ValueError) as exc:
-        raise ValueError("image_base64 不是有效的 base64") from exc
-    before = len(raw)
-    src_name = os.path.basename((filename or "image.png").replace("\\", "/")) or "image.png"
-    stem = Path(src_name).stem
-    if output:
-        out = Path(clean_path(output))
-    else:
-        hashpart = __import__("hashlib").sha256(raw).hexdigest()[:8]
-        out = DATA_HOME / "images" / f"{stem}_small_{hashpart}.jpg"
-    meta = compress_image_bytes(raw, out, max_side=max_side, quality=quality)
-    after = out.stat().st_size
-    percent = round((1 - after / before) * 100, 1) if before else 0
-    return {
-        "ok": True,
-        "input": {"path": src_name, "bytes": before},
-        "output": {"path": str(out), "bytes": after, "width": meta["width"], "height": meta["height"]},
-        "maxSide": max_side,
-        "quality": quality,
-        "savedBytes": before - after,
-        "savedPercent": percent,
-        "noSaving": after >= before,
-        "message": f"{src_name} → {out.name}：{_fmt_bytes(before)} → {_fmt_bytes(after)}（{'+' if percent < 0 else '−'}{abs(percent):.1f}%）",
-        "originalUntouched": True,
-    }
-
-
-# ---------------------------------------------------------------------------
-# Hook state (shared with the PreToolUse hook)
-
-
-def hook_state_path(session_id: str) -> Path:
-    safe = re.sub(r"[^A-Za-z0-9_.-]+", "_", session_id or "unknown")[:120]
-    return DATA_HOME / "hooks" / f"{safe}.json"
-
-
-def load_hook_state(session_id: str) -> dict[str, Any]:
-    p = hook_state_path(session_id)
-    try:
-        data = json.loads(p.read_text(encoding="utf-8"))
-        if isinstance(data, dict):
-            data.setdefault("images", {})
-            data.setdefault("blocked", 0)
-            data.setdefault("compressed", 0)
-            return data
-    except Exception:
-        pass
-    return {"images": {}, "blocked": 0, "compressed": 0}
-
-
-def save_hook_state(session_id: str, state: dict[str, Any]) -> None:
-    p = hook_state_path(session_id)
-    p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_name(p.name + f".{os.getpid()}.tmp")
-    tmp.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
-    os.replace(tmp, p)
-
-
-# ---------------------------------------------------------------------------
 # Compose the status object returned by tools and the UI
 
 
@@ -2019,7 +1874,7 @@ def tool_definitions() -> list[dict[str, Any]]:
             "annotations": {"readOnlyHint": False, "openWorldHint": False},
         },
     ]
-    return status_tools + [
+    tools = status_tools + [
         {
             "name": "ue_compress_image",
             "title": "压缩图片",
@@ -2107,6 +1962,28 @@ def tool_definitions() -> list[dict[str, Any]]:
             "annotations": {"readOnlyHint": True, "openWorldHint": False},
         },
     ]
+    if SURFACE == "ue":
+        tools = [tool for tool in tools if tool["name"] not in IMAGE_TOOL_NAMES]
+    return tools
+
+
+def server_instructions() -> str:
+    if SURFACE == "ue":
+        return (
+            "UE 续航: call ue_context_status to inspect the local Codex context window and show the dashboard. "
+            "Before reading a large UBT/Editor/crash log, call ue_digest_log with its path and use the bounded "
+            "digest instead of reading the raw log. When using EngineWire's unreal gateway: search with limit "
+            "4-6 and maxBytes 4096; prefer summary/filter for list queries and skip describe when signature plus "
+            "executeCall is present."
+        )
+    return (
+        "UE 续航: call ue_context_status to inspect the local Codex context window and show the dashboard. "
+        "Before view_image on a local image, call ue_compress_image and use its output path. "
+        "Before reading a large UBT/Editor/crash log, call ue_digest_log with its path and use the bounded "
+        "digest instead of reading the raw log. When using EngineWire's unreal gateway: search with limit "
+        "4-6 and maxBytes 4096; prefer summary/filter for list queries and skip describe when signature plus "
+        "executeCall is present."
+    )
 
 
 HANDOFF_TEMPLATE = (
@@ -2136,21 +2013,6 @@ def _ok_result(structured: dict[str, Any], text: str) -> dict[str, Any]:
 
 def _tool_error(message: str) -> dict[str, Any]:
     return {"isError": True, "content": _text_content(message)}
-
-
-def open_local_image(path: str) -> dict[str, Any]:
-    src = Path(clean_path(path))
-    if not src.is_file():
-        raise FileNotFoundError(f"图片不存在：{path}")
-    if src.suffix.lower() not in (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif", ".tif", ".tiff"):
-        raise ValueError("只能打开图片文件")
-    if os.name == "nt":
-        os.startfile(str(src))  # type: ignore[attr-defined]
-    elif sys.platform == "darwin":
-        subprocess.Popen(["open", str(src)])
-    else:
-        subprocess.Popen(["xdg-open", str(src)])
-    return {"ok": True, "path": str(src)}
 
 
 # ---------------------------------------------------------------------------
@@ -2559,7 +2421,7 @@ def handle_message(message: dict[str, Any]) -> dict[str, Any] | None:
                     "protocolVersion": proto,
                     "capabilities": {"tools": {"listChanged": False}, "resources": {"subscribe": False, "listChanged": False}},
                     "serverInfo": {"name": SERVER_NAME, "version": SERVER_VERSION},
-                    "instructions": "UE 续航: call ue_context_status to inspect the local Codex context window and show the dashboard. Before view_image on a local image, call ue_compress_image and use its output path. Before reading a large UBT/Editor/crash log, call ue_digest_log with its path and use the bounded digest instead of reading the raw log. When using EngineWire's unreal gateway: search with limit 4-6 and maxBytes 4096; prefer summary/filter for list queries and skip describe when signature plus executeCall is present.",
+                    "instructions": server_instructions(),
                 },
             )
         if method == "tools/list":

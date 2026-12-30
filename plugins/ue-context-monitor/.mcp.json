@@ -11,6 +11,7 @@
       "startup_timeout_sec": 30,
       "tool_timeout_sec": 120,
       "env": {
+        "UE_CONTEXT_MONITOR_SURFACE": "ue",
         "PYTHONIOENCODING": "utf-8",
         "PYTHONUTF8": "1"
       }

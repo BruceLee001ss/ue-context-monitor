@@ -23,7 +23,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 PLUGIN_ROOT = HERE.parent
 sys.path.insert(0, str(PLUGIN_ROOT / "server"))
-import ue_context_monitor as ucm  # noqa: E402
+import image_core as ic  # noqa: E402
 
 
 def _sha256(path: Path) -> str:
@@ -39,7 +39,7 @@ def _emit(obj: dict) -> None:
         sys.stdout.buffer.write(json.dumps(obj, ensure_ascii=False).encode("utf-8") + b"\n")
         sys.stdout.buffer.flush()
     except Exception as exc:  # pragma: no cover
-        print(f"ue-context-monitor image guard: stdout error: {exc}", file=sys.stderr)
+        print(f"image-compressor image guard: stdout error: {exc}", file=sys.stderr)
 
 
 def _image_keys(tool_input: dict) -> list[str]:
@@ -56,19 +56,19 @@ def handle_pre_read(event: dict) -> None:
     if not keys:
         return
     key = keys[0]
-    source = Path(ucm.clean_path(tool_input[key]))
-    if source.suffix.lower() not in ucm.SUPPORTED_IMAGE_SUFFIXES or not source.is_file():
+    source = Path(ic.clean_path(tool_input[key]))
+    if source.suffix.lower() not in ic.SUPPORTED_IMAGE_SUFFIXES or not source.is_file():
         return
 
     session_id = str(event.get("session_id") or event.get("thread_id") or "unknown")
-    state = ucm.load_hook_state(session_id)
+    state = ic.load_hook_state(session_id)
     digest = _sha256(source)
     previous = (state.get("images") or {}).get(digest)
     if isinstance(previous, dict):
         state["blocked"] = int(state.get("blocked") or 0) + 1
         state["lastBlockedAt"] = time.time()
         state["lastBlockedPath"] = str(source)
-        ucm.save_hook_state(session_id, state)
+        ic.save_hook_state(session_id, state)
         _emit(
             {
                 "hookSpecificOutput": {
@@ -84,19 +84,19 @@ def handle_pre_read(event: dict) -> None:
         )
         return
 
-    cache_dir = ucm.DATA_HOME / "view-cache" / ucm.hook_state_path(session_id).stem
+    cache_dir = ic.DATA_HOME / "view-cache" / ic.hook_state_path(session_id).stem
     cache_file = cache_dir / (digest[:20] + ".jpg")
     before = source.stat().st_size
     optimized = source
     compressed = False
     try:
-        res = ucm.compress_image_path(str(source), max_side=1024, quality=80, output=str(cache_file))
+        res = ic.compress_image_path(str(source), max_side=1024, quality=80, output=str(cache_file))
         if not res.get("noSaving"):
             optimized = cache_file
             compressed = True
     except Exception as exc:
         # Fail open: do not let image handler errors block normal work.
-        print(f"ue-context-monitor image guard: compress failed: {exc}", file=sys.stderr)
+        print(f"image-compressor image guard: compress failed: {exc}", file=sys.stderr)
 
     after = optimized.stat().st_size if optimized.exists() else before
     record = {
@@ -115,7 +115,7 @@ def handle_pre_read(event: dict) -> None:
         images[_sha256(optimized)] = {**record, "sourceDigest": digest}
     if compressed:
         state["compressed"] = int(state.get("compressed") or 0) + 1
-    ucm.save_hook_state(session_id, state)
+    ic.save_hook_state(session_id, state)
 
     updated = dict(tool_input)
     updated[key] = str(optimized)
@@ -138,11 +138,11 @@ def handle_pre_read(event: dict) -> None:
 def handle_post_compact(event: dict) -> None:
     session_id = str(event.get("session_id") or event.get("thread_id") or "unknown")
     try:
-        ucm.hook_state_path(session_id).unlink()
+        ic.hook_state_path(session_id).unlink()
     except FileNotFoundError:
         pass
     except Exception as exc:
-        print(f"ue-context-monitor image guard: state cleanup failed: {exc}", file=sys.stderr)
+        print(f"image-compressor image guard: state cleanup failed: {exc}", file=sys.stderr)
 
 
 def main() -> int:
@@ -171,7 +171,7 @@ def main() -> int:
         elif action == "post-compact":
             handle_post_compact(event)
     except Exception as exc:
-        print(f"ue-context-monitor image guard: {exc}", file=sys.stderr)
+        print(f"image-compressor image guard: {exc}", file=sys.stderr)
     return 0
 
 

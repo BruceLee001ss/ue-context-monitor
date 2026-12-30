@@ -1,29 +1,46 @@
 {
   "name": "ue-context-monitor",
-  "description": "Local UE Context Monitor Codex plugin marketplace.",
+  "description": "Local Codex plugins: 图片压缩 and UE 续航.",
   "owner": {
     "name": "Local"
   },
   "interface": {
-    "displayName": "UE 续航"
+    "displayName": "本地工具"
   },
   "plugins": [
     {
       "name": "ue-context-monitor",
-      "description": "Local UE context monitor for Codex Desktop: token/compaction status, threshold settings, error explanations, image compression, duplicate view_image blocking, and handoff summaries.",
-      "source": ".",
+      "description": "Local UE context monitor for Codex Desktop: token/compaction status, threshold settings, error explanations, EngineWire budget, log digests, and handoff summaries.",
+      "source": "./plugins/ue-context-monitor",
       "policy": {
         "installation": "AVAILABLE",
         "authentication": "ON_INSTALL"
       },
-      "version": "0.7.3",
+      "version": "0.8.1",
       "category": "productivity",
       "tags": [
         "unreal",
         "ue",
         "context",
         "monitor",
-        "image"
+        "handoff"
+      ]
+    },
+    {
+      "name": "image-compressor",
+      "description": "Local image compression for Codex: 1024px JPEG copies, automatic view_image optimization, and duplicate image-read blocking.",
+      "source": "./plugins/image-compressor",
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "version": "0.8.1",
+      "category": "productivity",
+      "tags": [
+        "image",
+        "compression",
+        "view_image",
+        "jpeg"
       ]
     }
   ]

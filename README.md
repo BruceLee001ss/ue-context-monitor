@@ -2,7 +2,7 @@
 
 **给 Unreal Engine 开发用的本地上下文 / 图片预算监控桌面 App。**
 
-![version](https://img.shields.io/badge/version-0.7.3-blue.svg)
+![version](https://img.shields.io/badge/version-0.8.1-blue.svg)
 ![license](https://img.shields.io/badge/license-MIT-green.svg)
 ![platform](https://img.shields.io/badge/platform-Windows%2010%2F11-lightgrey.svg)
 ![UI](https://img.shields.io/badge/UI-Qt%20Widgets%20%2F%20PySide6-41CD52.svg)
@@ -38,7 +38,7 @@
 
 ## 下载运行（Windows）
 
-1. 在 GitHub 的 **Releases** 下载 `UE-Context-Monitor-0.7.3-windows-x64.zip`。
+1. 在 GitHub 的 **Releases** 下载 `UE-Context-Monitor-0.8.1-windows-x64.zip`。
 2. 解压到普通目录，双击 `UE-Context-Monitor.exe`。
 3. 不需要安装 Python、Node、浏览器或 WebView2 运行时。
 
@@ -92,19 +92,21 @@ native/
     theme.py          颜色、全局 QSS、SVG 图标
     backend.py        串行后台线程 + 直接复用 Python 核心
     shell.py          托盘、开机自启、Win32 全局热键线程
-    mini_window.py    原生 Mini 悬浮条（QPainter）
+    mini_window.py    原生 Mini 悬浮条（QPainter，向下拉出详情）
     dialogs.py        交接提示词 / 图片压缩结果对话框
     paths.py          源码与打包模式的资源/数据路径
   build.py             PyInstaller 便携版构建 + 裁剪 + zip
   requirements.txt     运行依赖
   requirements-build.txt
-  tests/               纯 Python 逻辑测试
+  tests/               原生 App + Codex 插件拆分测试
 
 server/ue_context_monitor.py   共享数据核心 + Codex MCP server
+server/image_core.py           图片压缩 / hook 账本（原生 App 与两个插件共用）
 server/dashboard.html          Codex MCP App（旧浏览器仪表盘，仍供插件使用）
 server/dashboard_server.py     Codex 插件的本地 HTTP / 独立窗口（可选）
-hooks/ + skills/               Codex 插件的图片 hook 与 skill
-.codex-plugin/ .agents/ .mcp.json   Codex 插件清单
+plugins/ue-context-monitor/    独立「UE 续航」Codex 插件（MCP + skill）
+plugins/image-compressor/      独立「图片压缩」Codex 插件（MCP + hook + skill）
+.agents/plugins/marketplace.json  本地 marketplace（同时列出两个插件）
 docs/codex-plugin.md           Codex 插件完整说明
 licenses/                      LGPL-3.0 / GPL-3.0 / Python 许可证全文
 ```
@@ -147,20 +149,33 @@ Codex 会话日志 / SQLite / 项目配置
 
 ## Codex 插件（可选）
 
-原生 App 不依赖 Codex 插件；需要 Codex Desktop 对话内调用 `ue_context_status`、图片 hook、`ue_digest_log` 等功能时安装插件：
+原生 App 不依赖 Codex 插件。Codex Desktop 对话内的集成已经拆成两个可以独立开关的插件：
+
+| 插件 | 内部 ID | 负责 |
+|---|---|---|
+| **图片压缩** | `image-compressor` | `compress_image`、`open_image_original`、自动优化 `view_image`、拦截同内容重复读图 |
+| **UE 续航** | `ue-context-monitor` | `ue_context_status`、UE 仪表盘、阈值、日志摘要、EngineWire 预算、交接摘要 |
+
+插件里的图片 hook 现在只属于「图片压缩」。安装两个插件：
 
 ```powershell
 # 仓库根目录
 .\install.cmd
 ```
 
-然后完全重启 Codex，在 `/hooks` 信任图片 hook。详细说明见 [docs/codex-plugin.md](docs/codex-plugin.md)。
+然后完全重启 Codex，在 `/hooks` 信任 **图片压缩** 的 hook。两个插件在 Codex 插件页是两个独立条目，可以分别启用/禁用。
 
-> 注意：Codex 插件由宿主**全局加载**，它的 MCP 工具、skill 与 hooks 会出现在普通 Codex 对话里；模型确实可能在非 UE 对话中调用图片压缩。插件可整体启用/禁用；Chrome/图片压缩与 UE 上下文按项目隔离的支持目前在 Codex 侧仍有限。后续计划把「图片压缩」拆成独立全局集成，把「UE 续航」上下文监测保留为 UE 项目专用集成。
+如果希望 **UE 续航** 只在 UE 项目中出现，可以在 Codex 用户配置里把它设为 `enabled = false`，再在 UE 项目的 `.codex/config.toml` 里写：
+
+```toml
+[plugins."ue-context-monitor@ue-context-monitor"]
+enabled = true
+```
+
+项目需要已信任，项目级设置才会覆盖用户级设置。图片压缩插件保持全局启用即可。详细说明见 [docs/codex-plugin.md](docs/codex-plugin.md)。
 
 ## 路线图
 
-- 图片压缩 / UE 上下文插件拆分成两个可独立开关的 Codex 集成。
 - macOS / Linux 打包与全局热键适配（Qt 源码已按平台隔离）。
 - Claude Code / DeepSeek 等来源 adapter（核心状态协议已按字段设计，其余来源以后再接）。
 - 代码签名与自动更新（没有证书前不发布伪造的签名）。
@@ -169,9 +184,10 @@ Codex 会话日志 / SQLite / 项目配置
 
 - 原生界面源码在 `native/ue_survival/`，不依赖 `dashboard.html`。
 - 改数据/解析逻辑改 `server/ue_context_monitor.py`，原生 App 和 Codex 插件同时受益。
+- Codex 的 UE 插件必须自包含，所以 `plugins/ue-context-monitor/server/` 镜像 `server/` 中的 Python 文件与 `dashboard.html`；修改共享代码后同步镜像，`build_release.py` 和测试都会检查两份一致。
 - 构建：`python native/build.py`。输出：
   - `dist/UE-Context-Monitor/UE-Context-Monitor.exe`（便携文件夹，直接运行）
-  - `dist/UE-Context-Monitor-0.7.3-windows-x64.zip`
+  - `dist/UE-Context-Monitor-0.8.1-windows-x64.zip`
 - GitHub Actions：`.github/workflows/windows-build.yml` 会在 push / PR 构建；打 `v*` tag 时自动创建 Release 并上传 zip。
 - 需要 Qt 原生界面、窗口行为与打包的更多细节，见 [native/README.md](native/README.md)。
 

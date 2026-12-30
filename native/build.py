@@ -164,7 +164,7 @@ def main() -> int:
         print("PyInstaller is not installed. Run: python -m pip install -r native/requirements-build.txt")
         return 1
 
-    manifest = json.loads((ROOT / ".codex-plugin" / "plugin.json").read_text(encoding="utf-8"))
+    manifest = json.loads((ROOT / "plugins" / "ue-context-monitor" / ".codex-plugin" / "plugin.json").read_text(encoding="utf-8"))
     version = str(manifest.get("version") or "0.0.0")
     # Never wipe a previous build while the app is running from it.
     if BUILD.exists():

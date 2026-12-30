@@ -96,9 +96,13 @@ Packaged smoke (no Python needed):
 dist\UE-Context-Monitor\UE-Context-Monitor.exe --smoke-test --screenshot smoke.png
 ```
 
+The test suite also covers the split Codex plugins: manifest/marketplace shape,
+shared image-core parity, the filtered UE tool surface, the standalone image MCP
+server, and the image hook's compress → duplicate-block → compact-reset cycle.
+
 ## Platform notes
 
-- Windows is the tested target for 0.7.3.
+- Windows is the tested target for 0.8.1.
 - Qt, QSettings, tray, autostart helper and the core are portable. macOS/Linux
   packaging and a native global-hotkey adapter remain future work; on those
   platforms the hotkey is a no-op today.
