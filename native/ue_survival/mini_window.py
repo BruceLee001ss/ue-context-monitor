@@ -1,19 +1,34 @@
-"""Always-on-top native Mini pill (no Tk, no WebView)."""
+"""Always-on-top native Mini pill with hover details (no Tk, no WebView)."""
 from __future__ import annotations
 
 from typing import Any
 
-from PySide6.QtCore import QPoint, QRectF, QSettings, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QPainter, QPen, QPixmap
+from PySide6.QtCore import (
+    QAbstractAnimation,
+    QEasingCurve,
+    QPoint,
+    QPointF,
+    QRectF,
+    QSettings,
+    Qt,
+    QVariantAnimation,
+    Signal,
+)
+from PySide6.QtGui import QColor, QCursor, QFont, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import QApplication, QMenu, QWidget
 
 from . import theme
 from .paths import APP_ID, ORG_NAME, asset
-from .theme import format_int
+from .theme import format_duration_ms, format_int
 
 
 class MiniWindow(QWidget):
     open_requested = Signal()
+
+    WIDTH = 408
+    COLLAPSED_H = 96
+    EXPANDED_H = 224
+    ANIM_MS = 170
 
     def __init__(self) -> None:
         super().__init__(None)
@@ -21,9 +36,9 @@ class MiniWindow(QWidget):
         self.setWindowFlags(Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool)
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.setAttribute(Qt.WA_ShowWithoutActivating, True)
-        self.setFixedSize(392, 86)
+        self.setFixedWidth(self.WIDTH)
+        self.resize(self.WIDTH, self.COLLAPSED_H)
         self.setCursor(Qt.PointingHandCursor)
-        self.setToolTip("UE 续航 · 点击打开完整仪表盘，拖动可移动")
         self._settings = QSettings(ORG_NAME, APP_ID)
         self._status: dict[str, Any] = {}
         self._drag_origin: QPoint | None = None
@@ -31,46 +46,156 @@ class MiniWindow(QWidget):
         self._dragged = False
         self._placed = False
         self._hover = False
-        icon = QPixmap(str(asset("icon-128.png")))
-        self._icon = icon.scaled(40, 40, Qt.KeepAspectRatio, Qt.SmoothTransformation) if not icon.isNull() else QPixmap()
+        self._expanded = False
+        self._grow_up = True
+        self._base_pos = QPoint(0, 0)
+        self._anim = QVariantAnimation(self)
+        self._anim.setDuration(self.ANIM_MS)
+        self._anim.setEasingCurve(QEasingCurve.OutCubic)
+        self._anim.valueChanged.connect(self._on_anim_value)
+        self._anim_start = (0.0, 0.0, 0.0)
+        self._anim_end = (0.0, 0.0, 0.0)
+        # Use the 1024px source rather than the old 128px asset. It is downsampled
+        # for the current screen's DPR on every paint, which keeps it sharp at 150%.
+        self._icon_source = QPixmap(str(asset("icon.png")))
+        if self._icon_source.isNull():
+            self._icon_source = QPixmap(str(asset("icon-256.png")))
+        self._icon = QPixmap()
+        self._icon_dpr = 0.0
 
     def update_status(self, status: dict[str, Any]) -> None:
         self._status = status or {}
         self.update()
 
+    # -- placement and expansion -----------------------------------------
+    def _screen_geometry_for(self, point: QPoint):
+        screen = QApplication.screenAt(point)
+        if screen is None:
+            screen = QApplication.primaryScreen()
+        return screen.availableGeometry() if screen is not None else None
+
+    def _clamp_base(self, point: QPoint) -> QPoint:
+        geo = self._screen_geometry_for(point + QPoint(self.WIDTH // 2, self.COLLAPSED_H // 2))
+        if geo is None:
+            return point
+        x = max(geo.left(), min(point.x(), geo.right() - self.WIDTH + 1))
+        y = max(geo.top(), min(point.y(), geo.bottom() - self.COLLAPSED_H + 1))
+        return QPoint(x, y)
+
+    def _clamp_window(self, point: QPoint, height: int) -> QPoint:
+        geo = self._screen_geometry_for(point + QPoint(self.WIDTH // 2, height // 2))
+        if geo is None:
+            return point
+        x = max(geo.left(), min(point.x(), geo.right() - self.WIDTH + 1))
+        y = max(geo.top(), min(point.y(), geo.bottom() - height + 1))
+        return QPoint(x, y)
+
+    def _default_base(self) -> QPoint:
+        screen = QApplication.primaryScreen()
+        geo = screen.availableGeometry() if screen is not None else None
+        if geo is None:
+            return QPoint(0, 0)
+        return QPoint(geo.right() - self.WIDTH - 24, geo.bottom() - self.COLLAPSED_H - 80)
+
     def showEvent(self, event) -> None:
         super().showEvent(event)
+        self._anim.stop()
+        self._hover = False
+        self._expanded = False
         if not self._placed:
             self._placed = True
             saved = self._settings.value("miniPos", None)
-            target = None
-            if isinstance(saved, QPoint):
-                target = saved
-            if target is None:
-                screen = QApplication.primaryScreen()
-                geo = screen.availableGeometry() if screen else None
-                if geo is not None:
-                    target = QPoint(geo.right() - self.width() - 24, geo.bottom() - self.height() - 80)
-            if target is not None:
-                self.move(self._clamp_position(target))
+            self._base_pos = self._clamp_base(saved if isinstance(saved, QPoint) else self._default_base())
+        self.setGeometry(self._base_pos.x(), self._base_pos.y(), self.WIDTH, self.COLLAPSED_H)
+        # If the pointer already happens to sit on the pill when it is shown,
+        # Qt may not send another Enter event; mirror the hover state ourselves.
+        self._hover = self.rect().contains(self.mapFromGlobal(QCursor.pos()))
+        if self._hover:
+            self._set_expanded(True, animate=False)
+        self.update()
 
-    def _clamp_position(self, point: QPoint) -> QPoint:
-        screen = QApplication.screenAt(point + QPoint(self.width() // 2, self.height() // 2))
-        if screen is None:
-            screen = QApplication.primaryScreen()
-        if screen is None:
-            return point
-        geo = screen.availableGeometry()
-        x = max(geo.left(), min(point.x(), geo.right() - self.width() + 1))
-        y = max(geo.top(), min(point.y(), geo.bottom() - self.height() + 1))
-        return QPoint(x, y)
+    def hideEvent(self, event) -> None:
+        self._anim.stop()
+        super().hideEvent(event)
+
+    def _target_geometry(self, expanded: bool) -> tuple[QPoint, int, int]:
+        base = self._base_pos
+        if not expanded:
+            return base, self.WIDTH, self.COLLAPSED_H
+        extra = self.EXPANDED_H - self.COLLAPSED_H
+        geo = self._screen_geometry_for(base + QPoint(self.WIDTH // 2, self.COLLAPSED_H // 2))
+        self._grow_up = geo is None or (base.y() - extra) >= geo.top()
+        y = base.y() - extra if self._grow_up else base.y()
+        x = base.x()
+        if geo is not None:
+            y = max(geo.top(), min(y, geo.bottom() - self.EXPANDED_H + 1))
+            x = max(geo.left(), min(x, geo.right() - self.WIDTH + 1))
+        return QPoint(x, y), self.WIDTH, self.EXPANDED_H
+
+    def _animate_to(self, target: QPoint, height: int) -> None:
+        if self.pos() == target and self.height() == height:
+            self._anim.stop()
+            return
+        self._anim.stop()
+        self._anim_start = (float(self.x()), float(self.y()), float(self.height()))
+        self._anim_end = (float(target.x()), float(target.y()), float(height))
+        self._anim.setStartValue(0.0)
+        self._anim.setEndValue(1.0)
+        self._anim.start()
+
+    def _set_expanded(self, expanded: bool, *, animate: bool = True, force: bool = False) -> None:
+        expanded = bool(expanded)
+        if not force and expanded == self._expanded:
+            return
+        self._expanded = expanded
+        target, _width, height = self._target_geometry(expanded)
+        if animate:
+            self._animate_to(target, height)
+        else:
+            self._anim.stop()
+            self.setGeometry(target.x(), target.y(), self.WIDTH, height)
+        self.update()
+
+    def _finish_animation(self) -> None:
+        if self._anim.state() == QAbstractAnimation.Stopped:
+            return
+        self._anim.stop()
+        target, _width, height = self._target_geometry(self._expanded)
+        self.setGeometry(target.x(), target.y(), self.WIDTH, height)
+
+    def _on_anim_value(self, value) -> None:
+        try:
+            t = max(0.0, min(1.0, float(value)))
+        except (TypeError, ValueError):
+            return
+        sx, sy, sh = self._anim_start
+        ex, ey, eh = self._anim_end
+        self.setGeometry(
+            int(round(sx + (ex - sx) * t)),
+            int(round(sy + (ey - sy) * t)),
+            self.WIDTH,
+            max(self.COLLAPSED_H, int(round(sh + (eh - sh) * t))),
+        )
 
     def _save_position(self) -> None:
-        self._settings.setValue("miniPos", self.pos())
+        self._settings.setValue("miniPos", self._base_pos)
 
     # -- interaction -----------------------------------------------------
+    def enterEvent(self, event) -> None:
+        self._hover = True
+        if self._drag_origin is None:
+            self._set_expanded(True)
+        super().enterEvent(event)
+
+    def leaveEvent(self, event) -> None:
+        self._hover = False
+        if self._drag_origin is None:
+            self._set_expanded(False)
+        super().leaveEvent(event)
+
     def mousePressEvent(self, event) -> None:
         if event.button() == Qt.LeftButton:
+            self._finish_animation()
             self._drag_origin = event.globalPosition().toPoint()
             self._window_origin = self.pos()
             self._dragged = False
@@ -82,20 +207,27 @@ class MiniWindow(QWidget):
             if abs(delta.x()) + abs(delta.y()) > 3:
                 self._dragged = True
             if self._window_origin is not None:
-                self.move(self._clamp_position(self._window_origin + delta))
+                target = self._window_origin + delta
+                self.move(self._clamp_window(target, self.height()))
             event.accept()
 
     def mouseReleaseEvent(self, event) -> None:
-        if event.button() == Qt.LeftButton:
-            was_dragged = self._dragged
-            self._drag_origin = None
-            self._window_origin = None
-            self._dragged = False
-            if was_dragged:
-                self._save_position()
-            elif self.rect().contains(event.position().toPoint()):
-                self.open_requested.emit()
-            event.accept()
+        if event.button() != Qt.LeftButton:
+            return
+        was_dragged = self._dragged
+        self._drag_origin = None
+        self._window_origin = None
+        self._dragged = False
+        if was_dragged:
+            extra = self.EXPANDED_H - self.COLLAPSED_H
+            base = self.pos() + QPoint(0, extra) if self._expanded and self._grow_up else self.pos()
+            self._base_pos = self._clamp_base(base)
+            self._hover = self.rect().contains(event.position().toPoint())
+            self._set_expanded(self._hover, force=True)
+            self._save_position()
+        elif self.rect().contains(event.position().toPoint()):
+            self.open_requested.emit()
+        event.accept()
 
     def contextMenuEvent(self, event) -> None:
         menu = QMenu(self)
@@ -106,20 +238,23 @@ class MiniWindow(QWidget):
         hide_action.triggered.connect(self.hide)
         menu.exec(event.globalPos())
 
-    def enterEvent(self, event) -> None:
-        self._hover = True
-        self.update()
-        super().enterEvent(event)
-
-    def leaveEvent(self, event) -> None:
-        self._hover = False
-        self.update()
-        super().leaveEvent(event)
-
     # -- rendering -------------------------------------------------------
+    def _ensure_icon(self) -> None:
+        if self._icon_source.isNull():
+            return
+        screen = self.screen() or QApplication.primaryScreen()
+        dpr = max(1.0, float(screen.devicePixelRatio())) if screen is not None else 1.0
+        pixels = max(2, int(round(40 * dpr)))
+        if self._icon.isNull() or abs(dpr - self._icon_dpr) > 0.01 or self._icon.width() != pixels:
+            scaled = self._icon_source.scaled(pixels, pixels, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+            scaled.setDevicePixelRatio(dpr)
+            self._icon = scaled
+            self._icon_dpr = dpr
+
     def paintEvent(self, _event) -> None:
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing, True)
+        painter.setRenderHint(QPainter.SmoothPixmapTransform, True)
         w, h = self.width(), self.height()
         card = QRectF(8, 6, w - 16, h - 13)
         radius = 20.0
@@ -137,13 +272,19 @@ class MiniWindow(QWidget):
         status = self._status or {}
         ok = bool(status.get("ok"))
         usage = status.get("usage") or {}
+        session = status.get("session") or {}
+        compaction = status.get("compaction") or {}
+        tools = status.get("tools") or {}
+        timing = status.get("timing") or {}
+        mcp = status.get("mcp") or {}
         tokens = int(usage.get("tokens") or 0) if ok else None
         window = int(usage.get("window") or 0) if ok else 0
         pct = float(usage.get("usedPct") or 0) if ok else None
         color = QColor(theme.level_color(usage.get("level") if ok else "neutral"))
-        icon_x, icon_y = 20.0, 23.0
+        icon_x, icon_y = 20.0, 22.0
+        self._ensure_icon()
         if not self._icon.isNull():
-            painter.drawPixmap(int(icon_x), int(icon_y), self._icon)
+            painter.drawPixmap(QPointF(icon_x, icon_y), self._icon)
 
         text_x = 72.0
         font = QFont(self.font())
@@ -152,7 +293,7 @@ class MiniWindow(QWidget):
         painter.setFont(font)
         painter.setPen(QColor(theme.INK))
         tokens_text = format_int(tokens) if tokens is not None else "—"
-        painter.drawText(QPoint(int(text_x), int(42)), tokens_text)
+        painter.drawText(QPointF(text_x, 42.0), tokens_text)
         tokens_width = painter.fontMetrics().horizontalAdvance(tokens_text)
         small = QFont(self.font())
         small.setPixelSize(10)
@@ -160,18 +301,18 @@ class MiniWindow(QWidget):
         painter.setFont(small)
         painter.setPen(QColor(theme.FAINT))
         if window:
-            painter.drawText(QPoint(int(text_x + tokens_width + 7), int(41)), f"/ {format_int(window)}")
+            painter.drawText(QPointF(text_x + tokens_width + 7, 41.0), f"/ {format_int(window)}")
 
         # Right-hand percentage.
         pct_font = QFont(self.font())
         pct_font.setPixelSize(24)
         pct_font.setWeight(QFont.Bold)
         painter.setFont(pct_font)
-        right_x = w - 22
+        right_x = w - 22.0
         pct_text = f"{pct:.1f}%" if pct is not None else "—"
         metrics = painter.fontMetrics()
         painter.setPen(color if ok else QColor(theme.FAINT))
-        painter.drawText(QPoint(int(right_x - metrics.horizontalAdvance(pct_text)), 43), pct_text)
+        painter.drawText(QPointF(right_x - metrics.horizontalAdvance(pct_text), 43.0), pct_text)
 
         painter.setFont(small)
         painter.setPen(QColor(theme.SECONDARY))
@@ -185,7 +326,7 @@ class MiniWindow(QWidget):
                 sub = "只读本机会话"
         else:
             sub = "等待 Codex 会话"
-        painter.drawText(QPoint(int(text_x), int(57)), sub)
+        painter.drawText(QPointF(text_x, 57.0), sub)
 
         # Progress bar.
         bar = QRectF(text_x, 65, w - 22 - text_x, 6)
@@ -202,5 +343,69 @@ class MiniWindow(QWidget):
             frac = max(0.0, min(1.0, float(threshold) / window))
             tx = bar.x() + bar.width() * frac
             painter.setPen(QPen(QColor(theme.ORANGE), 1.2))
-            painter.drawLine(QPoint(int(tx), 62), QPoint(int(tx), 74))
+            painter.drawLine(QPointF(tx, 62), QPointF(tx, 74))
+
+        if self._expanded:
+            painter.setPen(QPen(QColor("#ECEEF2"), 1))
+            painter.drawLine(QPointF(22, 86), QPointF(w - 22, 86))
+
+            # Six details, arranged in two columns / three rows.
+            until = usage.get("untilThreshold") if ok else None
+            count = compaction.get("count") if ok else None
+            tool_count = tools.get("count") if tools.get("count") is not None else session.get("toolCalls")
+            ttft = timing.get("lastTtftMs") if ok else None
+            if not ok:
+                threshold = None
+                count = None
+                tool_count = None
+            threshold_text = format_int(threshold) if threshold not in (None, 0, "") else "未设置"
+            until_text = format_int(until) if threshold not in (None, 0, "") and until is not None else "—"
+            comp_text = f"{format_int(count)} 次" if count is not None else "—"
+            tools_text = f"{format_int(tool_count)} 次" if tool_count is not None else "—"
+            ttft_text = format_duration_ms(ttft) if ttft is not None else "—"
+            mcp_name = str(mcp.get("name") or "EngineWire")
+            if mcp.get("checking"):
+                mcp_text = f"{mcp_name} 检测中…"
+            elif mcp.get("online"):
+                latency = mcp.get("latencyMs")
+                mcp_text = f"{mcp_name} 在线" + (f" · {int(latency)} ms" if latency is not None else "")
+            else:
+                mcp_text = f"{mcp_name} 未连接"
+            details = (
+                (("自动压缩线", threshold_text), ("距压缩线", until_text)),
+                (("自动压缩", comp_text), ("工具调用", tools_text)),
+                (("UE 工具", mcp_text), ("首 token", ttft_text)),
+            )
+            label_font = QFont(self.font())
+            label_font.setPixelSize(10)
+            label_font.setWeight(QFont.Medium)
+            value_font = QFont(self.font())
+            value_font.setPixelSize(12)
+            value_font.setWeight(QFont.DemiBold)
+            for row, pairs in enumerate(details):
+                label_y = 103.0 + row * 37.0
+                value_y = 121.0 + row * 37.0
+                for column, (label_text, value_text) in enumerate(pairs):
+                    x = 22.0 if column == 0 else (w / 2.0 + 4.0)
+                    painter.setFont(label_font)
+                    painter.setPen(QColor(theme.FAINT))
+                    painter.drawText(QPointF(x, label_y), label_text)
+                    painter.setFont(value_font)
+                    painter.setPen(QColor(theme.INK))
+                    # Clip each value to its own column so long tool names cannot collide.
+                    column_width = (w / 2.0 - 26.0) if column == 0 else (w - 22.0 - x)
+                    value_metrics = painter.fontMetrics()
+                    clipped = value_metrics.elidedText(value_text, Qt.ElideRight, int(column_width))
+                    painter.drawText(QPointF(x, value_y), clipped)
+            painter.setFont(label_font)
+            painter.setPen(QColor(theme.FAINT))
+            hint = "点击恢复主窗口"
+            metrics = painter.fontMetrics()
+            painter.drawText(QPointF(w - 22.0 - metrics.horizontalAdvance(hint), 211.0), hint)
+        else:
+            hint = "悬停看详情"
+            painter.setFont(small)
+            painter.setPen(QColor(theme.FAINT))
+            metrics = painter.fontMetrics()
+            painter.drawText(QPointF(w - 22.0 - metrics.horizontalAdvance(hint), 84.0), hint)
         painter.end()

@@ -1,4 +1,4 @@
-# Codex 插件文档（0.7.1）
+# Codex 插件文档（0.7.2）
 
 > 这是 Codex Desktop / Codex CLI 的集成说明。原生桌面 App 的介绍、下载和开发请看仓库根目录的 [README](../README.md)。
 

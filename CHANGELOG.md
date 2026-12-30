@@ -1,3 +1,12 @@
+# 0.7.2 — 2026-12-30
+
+## Mini hover details + crisp high-DPI logo
+
+- The native Mini pill is no longer a static compact card. Hovering expands it (170 ms eased animation, growing upward near the bottom of the screen and clamped to the work area) to show: auto-compaction threshold, distance to threshold, compaction count, tool calls, first-token latency, and UE MCP state (name / online / latency / checking / offline). The hint text reads `悬停看详情` when collapsed and `点击恢复主窗口` when expanded.
+- Collapsed height is now 96 logical px and expanded height is 224 logical px (width 408). Clicking still restores the main window; dragging works in both states, and the remembered position is the collapsed top-left.
+- Logo rendering switched from a fixed 40×40 downscale of `icon-128.png` to the 1024px `icon.png` source, resampled to `40 × devicePixelRatio` and marked with the pixmap DPR so it renders crisply at 150%/200% display scaling.
+- Verified with real cursor movement: hover → height 96→224 and detail screenshot; leave → 224→96; Qt window size in the packaged app followed the same behavior.
+
 # 0.7.1 — 2026-12-30
 
 ## Mini mode now replaces the full window
