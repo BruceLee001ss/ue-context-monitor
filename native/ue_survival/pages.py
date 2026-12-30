@@ -379,7 +379,7 @@ class DetailsPage(ScrollPage):
         self.body.addWidget(page_header("详情", "上下文构成、会话信息与检测结果"))
 
         comp_card = Card(margins=(24, 20, 24, 20), spacing=12)
-        comp_card.body.addWidget(section_header("上下文构成", "按会话原文长度估算，非官方 token 归因；不含图片 base64。"))
+        comp_card.body.addWidget(section_header("上下文构成", "按会话消息原文长度估算，非官方 token 归因；不含图片 base64、工具定义和内部状态元数据。"))
         self.comp_bar = CompositionBar()
         comp_card.body.addWidget(self.comp_bar)
         self.legend_layout = QVBoxLayout()
@@ -458,7 +458,14 @@ class DetailsPage(ScrollPage):
             if chars:
                 h.addWidget(label(f"{format_int(chars)} 字符", "faint"))
             self.legend_layout.addWidget(row)
-        self.comp_note.setText(str(composition.get("note") or ""))
+        note = str(composition.get("note") or "")
+        breakdown = composition.get("instructionBreakdown") or {}
+        if breakdown:
+            note += (
+                f"\n指令类中：基础指令 {format_int(breakdown.get('baseInstructions'))} 字符"
+                f" · 状态消息 {format_int(breakdown.get('developerMessages'))} 字符。"
+            )
+        self.comp_note.setText(note)
         session = s.get("session") or {}
         timing = s.get("timing") or {}
         tools = s.get("tools") or {}

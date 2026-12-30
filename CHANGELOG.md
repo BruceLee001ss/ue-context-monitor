@@ -1,3 +1,13 @@
+# 0.8.2 — 2026-12-30
+
+## Composition estimate: stop counting duplicated internal state metadata
+
+- Fixed the Details composition card inflating `指令与状态` by treating Codex `world_state` snapshots as if they were prompt text. These records are internal bookkeeping (host skill fingerprints, approved command prefixes, model catalog hashes, etc.) and are no longer included in the character estimate.
+- Temporary instructions are now reset at compaction along with the other conversation counters. `base_instructions` remain counted, plus any developer/status messages and the compaction summary after the latest compaction.
+- Added `instructionBreakdown` (`baseInstructions` / `developerMessages`) to the composition payload and show it under the native Details card and in the browser dashboard footnote.
+- Verified against the active sessions: MCP `指令与状态` drops from **143,026** characters (82.7%) to **22,103** (42.4%); MyProject4 drops from **291,027** (73.5%) to **18,141** (14.8%). This corrects the estimate without changing actual model tokens (MCP remains 41,887 / 258,400 = **16.2%**).
+- Tests: added regression coverage for `world_state` metadata exclusion, compaction reset and instruction breakdown. `python -m unittest discover -s native/tests` now runs 19 tests.
+
 # 0.8.1 — 2026-12-30
 
 ## Codex integration split: 图片压缩 + UE 续航

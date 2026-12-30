@@ -35,7 +35,7 @@ from image_core import (
 
 
 SERVER_NAME = "ue-context-monitor"
-SERVER_VERSION = "0.8.1"
+SERVER_VERSION = "0.8.2"
 # ``ue`` is used by the installed Codex plugin: image tools stay callable for
 # the embedded MCP App dashboard but are not advertised to the model. The
 # standalone image-compressor plugin owns the model-facing image tools.
@@ -734,7 +734,12 @@ class SessionTracker:
         self.reasoning_effort: str | None = None
         self.images_count = 0
         self.images_bytes = 0
-        self.comp_chars = {"toolOutput": 0, "toolCall": 0, "instructions": 0, "dialogue": 0, "thinking": 0}
+        self.comp_chars = {"toolOutput": 0, "toolCall": 0, "dialogue": 0, "thinking": 0}
+        # Stable base instructions plus developer/status messages since the
+        # latest compaction. Codex ``world_state`` records are internal
+        # bookkeeping (skill fingerprints, permissions, command prefixes), not
+        # prompt text, so they must not inflate the context estimate.
+        self.comp_instr = {"base": 0, "developer": 0}
         self.history: list[list[float]] = []
         self._last_history_ts = 0.0
         self.ever_compacted_count = 0
@@ -785,7 +790,7 @@ class SessionTracker:
             self.originator = payload.get("originator") or self.originator
             if ts is not None:
                 self.started_at = ts
-            self.comp_chars["instructions"] += len(_composition_text(payload.get("base_instructions")))
+            self.comp_instr["base"] += len(_composition_text(payload.get("base_instructions")))
             return
 
         if typ == "turn_context":
@@ -809,10 +814,12 @@ class SessionTracker:
             # Image count resets with the new context window.
             self.images_count = 0
             self.images_bytes = 0
-            # Keep durable instruction counts; reset the conversation-derived
-            # body counters to reflect what remains in the current context.
+            # Base instructions survive compaction; those plus the fresh
+            # compaction summary are what this estimator can see afterward.
+            # Pre-compaction developer/status messages are no longer counted.
             for key in ("toolOutput", "toolCall", "dialogue", "thinking"):
                 self.comp_chars[key] = 0
+            self.comp_instr["developer"] = 0
             self.comp_chars["dialogue"] += len(_composition_text(payload.get("message")))
             return
 
@@ -822,13 +829,6 @@ class SessionTracker:
             if matches:
                 self.images_count += len(matches)
                 self.images_bytes += sum((len(m) * 3) // 4 for m in matches)
-
-        if typ == "world_state":
-            try:
-                self.comp_chars["instructions"] += len(json.dumps(payload, ensure_ascii=False))
-            except Exception:
-                pass
-            return
 
         if typ == "event_msg":
             ev = payload.get("type")
@@ -891,7 +891,7 @@ class SessionTracker:
                 role = payload.get("role")
                 text = _content_text(payload.get("content"))
                 if role == "developer":
-                    self.comp_chars["instructions"] += len(text or "")
+                    self.comp_instr["developer"] += len(text or "")
                 elif role in ("user", "assistant"):
                     self.comp_chars["dialogue"] += len(text or "")
                 if role == "user":
@@ -928,13 +928,14 @@ class SessionTracker:
     def composition_snapshot(self) -> dict[str, Any] | None:
         """Approximate context composition from session text volume (not token attribution)."""
         c = self.comp_chars
-        total = sum(c.values())
+        instructions = self.comp_instr["base"] + self.comp_instr["developer"]
+        total = sum(c.values()) + instructions
         if total <= 0:
             return None
         groups = [
             {"id": "toolOutput", "label": "工具输出", "chars": c["toolOutput"]},
             {"id": "toolCall", "label": "工具调用与代码", "chars": c["toolCall"]},
-            {"id": "instructions", "label": "指令与状态", "chars": c["instructions"]},
+            {"id": "instructions", "label": "指令与状态", "chars": instructions},
             {"id": "dialogue", "label": "对话与推理", "chars": c["dialogue"] + c["thinking"]},
         ]
         for g in groups:
@@ -946,7 +947,11 @@ class SessionTracker:
             "totalChars": total,
             "top": top,
             "groups": groups,
-            "note": "按会话原文长度估算，非官方 token 归因；不含图片 base64。",
+            "instructionBreakdown": {
+                "baseInstructions": self.comp_instr["base"],
+                "developerMessages": self.comp_instr["developer"],
+            },
+            "note": "按会话消息原文长度估算，非官方 token 归因；不含图片 base64、工具定义和 Codex 内部状态元数据。",
             "afterCompaction": self.ever_compacted_count > 0,
         }
 
