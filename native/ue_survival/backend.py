@@ -106,12 +106,13 @@ def canonical_project(project: str | None = None) -> str | None:
 
 
 def load_dashboard(project: str | None, session_id: str | None) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-    """Read a full status snapshot and the project menu (including manual flags)."""
+    """Read a full status snapshot and its project menu.
+
+    ``build_status`` already returns the merged recent + manual project list;
+    re-scanning the Codex SQLite database here on every poll was redundant.
+    """
     status = core.build_status(project, session_id)
-    try:
-        projects = core.list_recent_projects(limit=20)
-    except Exception:
-        projects = status.get("recentProjects") or []
+    projects = status.get("recentProjects") or []
     return status, projects
 
 

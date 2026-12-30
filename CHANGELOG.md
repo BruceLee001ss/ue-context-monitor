@@ -1,3 +1,22 @@
+# 0.7.0 — 2026-12-30
+
+## Native desktop app (Qt Widgets + PySide6, no WebView)
+
+This is the first release where UE 续航 is a real native desktop app instead of a browser/WebView window.
+
+- New `native/ue_survival/` app using **Qt Widgets** (PySide6 6.11, Qt 6.11) with a real native window and controls. No HTML, WebView, Electron, Edge/Chrome app mode, or embedded browser is used for the desktop app. The Qt/Python core is cross-platform; Windows is the verified target for this release.
+- The native app reuses `server/ue_context_monitor.py` directly in a serialized worker thread (no localhost HTTP bridge): Codex session parsing, token/context calculations, compaction history, composition, MCP health, thresholds, EngineWire budget and image compression all come from the existing core.
+- **Overview** page: token usage, percentage, threshold bar, remaining / until-threshold / ETA from the recent burn rate, first-token chip, clickable MCP health chip, image/hook summary, and a native-painted token history chart with threshold + compaction markers.
+- **Details** page: context composition with native stacked bar and legend, session/tool/timing stats, warnings/errors, data-source note.
+- **Settings** page: auto-compaction threshold editor, EngineWire budget apply/revert, native app notes and auto-start control.
+- Project menu (add via native folder chooser, remove manual registration, manual marker), per-project session pinning with `跟随最新会话`, handoff prompt dialog with copy button, image compression via file picker / drag-and-drop / Ctrl+V clipboard image, and MCP health re-check.
+- Native system tray, close-to-tray, global `Ctrl+Alt+U` (Win32 thread-local `RegisterHotKey` + Qt queued signal), always-on-top **Mini** widget (Qt painted), single-instance wake, logon auto-start (HKCU Run on Windows; macOS LaunchAgent / Linux XDG entries are implemented for future ports), window geometry persistence, and last-project / session-pin persistence in QSettings.
+- Independent packaging: `native/build.py` builds a portable onedir app with PyInstaller. `UE-Context-Monitor.exe` bundles Python, Qt Widgets/Gui/Core/Network/Svg, Pillow and the core; no Python or browser install is needed on the target machine. Unused transitive packages (numpy, cryptography, tkinter, Qt Qml/Quick/Pdf/OpenGL, etc.) and unused Qt plugins are excluded; the finished bundle is **82.4 MB** in the folder and **34.5 MB** as a zip. Release assets include MIT license, README and third-party notices.
+- Runtime/resource trim: the native UI refreshes only the page currently visible; project/session rebuilds are signature-gated; `load_dashboard` no longer scans the project database twice per poll; hidden windows poll every 15 s instead of every 2 s; Mini is only repainted while visible; unused imports/dead helpers were removed (6 logic unit tests pass, pyflakes clean).
+- Platform-specific source files are isolated in `native/ue_survival/shell.py`; hotkey is Windows-only in this release. The Qt UI, tray, QSettings state and core are portable. The Codex plugin and its MCP-App browser UI remain in the repo for Codex integration; the native app does not require that plugin.
+- Known limits: the native app currently covers the main dashboard workflows above; Codex-specific extras such as `ue_digest_log`, hook trust diagnostics and sending prompts directly into a Codex thread remain in the plugin. Plugin-level actions are still globally exposed by Codex when the plugin is enabled; splitting image compression from UE context is planned separately.
+- Verified (source + packaged on Windows x64): all three pages with real Codex sessions, project switch MCP ↔ MyProject4, session switch '好好对照图…' → '你好' → follow latest, settings buttons, image compression tool + result dialog, handoff dialog, tray/mini/hotkey (`Ctrl+Alt+U`), close-to-tray, second-instance wake, auto-start enable/read/disable (left off), and packaged smoke screenshot. The pruned packaged bundle was re-tested after removing unused dependencies.
+
 # 0.6.0 — 2026-12-30
 
 ## Standalone desktop shell: tray, global hotkey, auto-start, window memory

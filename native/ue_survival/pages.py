@@ -5,10 +5,8 @@ from datetime import datetime
 from typing import Any
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
     QCheckBox,
-    QFrame,
     QGridLayout,
     QHBoxLayout,
     QLabel,
@@ -31,7 +29,6 @@ from .widgets import (
     clear_layout,
     hline,
     label,
-    metric_column,
     page_header,
     section_header,
     vline,
@@ -235,7 +232,7 @@ class OverviewPage(ScrollPage):
         self.image_hook.setWordWrap(True)
         self.image_card.body.addWidget(self.image_hook)
         self.image_card.body.addStretch(1)
-        self.image_hint = label("也可以把图片直接拖进窗口", "faint")
+        self.image_hint = label("也可以把图片拖进窗口，或按 Ctrl+V 粘贴截图", "faint")
         self.image_card.body.addWidget(self.image_hint)
         lower.addWidget(self.image_card, 5)
 
@@ -304,7 +301,6 @@ class OverviewPage(ScrollPage):
         usage = s.get("usage") or {}
         session = s.get("session") or {}
         compaction = s.get("compaction") or {}
-        timing = s.get("timing") or {}
         images = s.get("images") or {}
         mcp = s.get("mcp") or {}
         history = s.get("history") or []

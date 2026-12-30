@@ -1,17 +1,15 @@
 """Reusable native Qt widgets for the UE 续航 dashboard."""
 from __future__ import annotations
 
-import math
 from datetime import datetime
 from typing import Iterable
 
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QPointF, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
-    QPushButton,
     QScrollArea,
     QSizePolicy,
     QToolButton,
@@ -195,7 +193,7 @@ class ThresholdBar(QWidget):
     def paintEvent(self, _event) -> None:
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing, True)
-        w, h = self.width(), self.height()
+        w = self.width()
         bar_y, bar_h = 30, 9
         pct = max(0.0, min(1.0, self._tokens / self._window)) if self._window > 0 else 0.0
         fill = QColor(theme.level_color(self._level))

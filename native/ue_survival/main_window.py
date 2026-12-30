@@ -8,11 +8,10 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import QByteArray, QBuffer, QIODevice, QPoint, QSettings, QSize, Qt, QTimer, QUrl
+from PySide6.QtCore import QByteArray, QBuffer, QEvent, QIODevice, QSettings, QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import QAction, QDesktopServices, QGuiApplication, QKeySequence
 from PySide6.QtWidgets import (
     QApplication,
-    QDialog,
     QFileDialog,
     QFrame,
     QHBoxLayout,
@@ -22,19 +21,17 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QStackedWidget,
-    QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
-from . import __version__, backend, shell, theme
+from . import __version__, backend, theme
 from .backend import BackendRunner
 from .dialogs import InfoDialog
 from .mini_window import MiniWindow
 from .pages import DetailsPage, OverviewPage, SettingsPage
-from .paths import APP_ID, ORG_NAME, asset
+from .paths import APP_ID, ORG_NAME
 from .shell import AutostartManager, HotkeyListener, TrayController
-from .theme import format_int
 from .widgets import IconButton, SelectorButton, label
 
 
@@ -264,6 +261,7 @@ class MainWindow(QMainWindow):
             self.raise_()
             self.activateWindow()
         self._register_hotkey()
+        self._sync_poll_interval()
         self.refresh(immediate=True)
 
     def show_page(self, index: int) -> None:
@@ -274,6 +272,26 @@ class MainWindow(QMainWindow):
             button.setChecked(i == index)
             button.blockSignals(False)
             button.setIcon(theme.icon(("home", "details", "settings")[i], theme.INK if i == index else theme.SECONDARY, 18))
+        self._refresh_visible_page()
+
+    def _refresh_visible_page(self) -> None:
+        """Apply the last snapshot only to the page the user is looking at."""
+        if not self._last_status:
+            return
+        index = self.stack.currentIndex()
+        if index == 0:
+            self.overview.update_status(self._last_status)
+        elif index == 1:
+            self.details.update_status(self._last_status)
+        elif index == 2:
+            self.settings_page.update_status(self._last_status, self._active_project or "")
+
+    def _sync_poll_interval(self) -> None:
+        """Poll frequently while visible, lazily while only the tray remains."""
+        visible = self.isVisible() or (self._mini is not None and self._mini.isVisible())
+        interval = 2000 if visible else 15000
+        if self._timer.interval() != interval:
+            self._timer.setInterval(interval)
 
     # ------------------------------------------------------------------
     # Geometry and selection persistence
@@ -340,6 +358,11 @@ class MainWindow(QMainWindow):
     def hideEvent(self, event) -> None:
         self._persist_geometry()
         super().hideEvent(event)
+        self._sync_poll_interval()
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self._sync_poll_interval()
 
     # ------------------------------------------------------------------
     # Global hotkey
@@ -360,6 +383,7 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------
     # Refresh pipeline
     def refresh(self, immediate: bool = False) -> None:
+        self._sync_poll_interval()
         if self._refreshing and not immediate:
             return
         self._refreshing = True
@@ -401,16 +425,13 @@ class MainWindow(QMainWindow):
             self.refresh(immediate=True)
             return
         self._projects = projects or status.get("recentProjects") or []
-        self.overview.update_status(status)
-        self.details.update_status(status)
-        self.settings_page.update_status(status, self._active_project or "")
+        self._refresh_visible_page()
         self._update_topbar(status)
         self._update_project_menu(status)
         self._update_session_menu(status)
         self.tray.set_status(status)
-        if self._mini is not None:
+        if self._mini is not None and self._mini.isVisible():
             self._mini.update_status(status)
-        self._refresh_autostart_ui()
 
     def _on_status_error(self, seq: int, message: str) -> None:
         if seq != self._req_seq:
@@ -776,6 +797,27 @@ class MainWindow(QMainWindow):
             on_ok=self._compression_done,
         )
 
+    def compress_clipboard_image(self) -> None:
+        image = QGuiApplication.clipboard().image()
+        if image.isNull():
+            self.show_toast("剪贴板里没有图片")
+            return
+        buffer_bytes = QByteArray()
+        buffer = QBuffer(buffer_bytes)
+        if not buffer.open(QIODevice.WriteOnly):
+            self.show_toast("无法读取剪贴板图片")
+            return
+        try:
+            image.save(buffer, "PNG")
+        finally:
+            buffer.close()
+        b64 = base64.b64encode(bytes(buffer_bytes)).decode("ascii")
+        self._run_tool(
+            "ue_compress_image",
+            {"image_base64": b64, "filename": "clipboard.png", "max_side": 1024, "quality": 80},
+            on_ok=self._compression_done,
+        )
+
     def _compression_done(self, result: dict[str, Any]) -> None:
         structured = result.get("structuredContent") or {}
         if not structured:
@@ -850,6 +892,18 @@ class MainWindow(QMainWindow):
                 return
         event.ignore()
 
+    def keyPressEvent(self, event) -> None:
+        if event.matches(QKeySequence.Paste) and QGuiApplication.clipboard().mimeData().hasImage():
+            event.accept()
+            self.compress_clipboard_image()
+            return
+        super().keyPressEvent(event)
+
+    def changeEvent(self, event) -> None:
+        super().changeEvent(event)
+        if event.type() == QEvent.WindowStateChange and self.isMinimized() and self._tray_available:
+            QTimer.singleShot(0, self.show_mini)
+
     # ------------------------------------------------------------------
     # Toast and windows
     def show_toast(self, message: str, ms: int = 2600) -> None:
@@ -872,6 +926,8 @@ class MainWindow(QMainWindow):
         self.showNormal()
         self.raise_()
         self.activateWindow()
+        self._sync_poll_interval()
+        self.refresh()
 
     def show_mini(self) -> None:
         if not self._active_project:
@@ -884,6 +940,8 @@ class MainWindow(QMainWindow):
         self._mini.update_status(self._last_status)
         self._mini.show()
         self._mini.raise_()
+        self._sync_poll_interval()
+        self.refresh()
 
     def closeEvent(self, event) -> None:
         self._persist_state()

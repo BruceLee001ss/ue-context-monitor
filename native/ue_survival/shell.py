@@ -9,7 +9,7 @@ import sys
 import traceback
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QThread, Qt, Signal
+from PySide6.QtCore import QObject, QThread, Signal
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QMenu, QSystemTrayIcon
 
@@ -18,7 +18,6 @@ from . import theme
 HOTKEY_ID = 0x5545
 MOD_ALT = 0x0001
 MOD_CONTROL = 0x0002
-MOD_NOREPEAT = 0x4000
 VK_U = 0x55
 
 
@@ -215,28 +214,6 @@ class TrayController(QObject):
 
     def hide(self) -> None:
         self._icon.hide()
-
-
-def register_hotkey(hwnd: int) -> bool:
-    """Register the global Ctrl+Alt+U hotkey (Windows; no-op elsewhere)."""
-    if sys.platform != "win32":
-        return False
-    try:
-        import ctypes.wintypes as wt
-
-        user32 = ctypes.WinDLL("user32", use_last_error=True)
-        user32.RegisterHotKey.argtypes = [wt.HWND, ctypes.c_int, ctypes.c_uint, ctypes.c_uint]
-        user32.RegisterHotKey.restype = wt.BOOL
-        return bool(
-            user32.RegisterHotKey(
-                hwnd,
-                HOTKEY_ID,
-                MOD_ALT | MOD_CONTROL | MOD_NOREPEAT,
-                VK_U,
-            )
-        )
-    except Exception:
-        return False
 
 
 def _write_native_log(message: str) -> None:

@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Any
 
 from PySide6.QtCore import QPoint, QRectF, QSettings, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtGui import QColor, QFont, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import QApplication, QMenu, QWidget
 
 from . import theme
@@ -141,8 +141,6 @@ class MiniWindow(QWidget):
         window = int(usage.get("window") or 0) if ok else 0
         pct = float(usage.get("usedPct") or 0) if ok else None
         color = QColor(theme.level_color(usage.get("level") if ok else "neutral"))
-        level_text = "ok" if ok else "neutral"
-
         icon_x, icon_y = 20.0, 23.0
         if not self._icon.isNull():
             painter.drawPixmap(int(icon_x), int(icon_y), self._icon)
