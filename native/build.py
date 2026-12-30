@@ -45,12 +45,15 @@ EXCLUDES = (
     "pywin32_system32",
     "pythoncom",
     "pywintypes",
-    "backports",
     "PySide6.QtQml",
     "PySide6.QtQuick",
     "PySide6.QtPdf",
     "PySide6.QtOpenGL",
 )
+
+# Do not exclude the top-level ``backports`` package: PyInstaller's setuptools
+# pre-safe-import hook resolves it and aborts the build if it was excluded.
+# ``backports`` is still removed from the collected bundle via PRUNE_PATHS.
 
 # Files pulled in by Qt/Pillow hooks that are not used by this app. Pruning
 # them after collection keeps the portable release small; the smoke test

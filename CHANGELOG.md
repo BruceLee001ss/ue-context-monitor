@@ -1,3 +1,12 @@
+# 0.8.3 — 2026-12-30
+
+## GitHub Actions packaging fix
+
+- Fixed the CI-only PyInstaller failure from v0.8.2: excluding the top-level `backports` namespace conflicted with PyInstaller's setuptools hook (`Target module "backports" already imported as ExcludedModule`). The exclusion was removed; `backports` is still pruned from the finished bundle.
+- Verified locally with the CI-equivalent toolchain (`PyInstaller 6.22.3`, `setuptools 84.2.1`, `PyInstaller-hooks-contrib 2026.11`): the portable build completes and the packaged app smoke test passes.
+- Added 4 offscreen Mini geometry regression tests (downward expansion, fixed top edge, bottom-edge upward fallback, collapse). The suite now has 23 passing tests.
+- v0.8.3 is the first GitHub Actions release; the v0.8.2 tag's workflow failed before creating a Release.
+
 # 0.8.2 — 2026-12-30
 
 ## Composition estimate: stop counting duplicated internal state metadata

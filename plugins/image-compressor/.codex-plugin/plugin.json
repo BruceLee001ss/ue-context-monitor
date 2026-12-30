@@ -1,6 +1,6 @@
 {
   "name": "image-compressor",
-  "version": "0.8.2",
+  "version": "0.8.3",
   "description": "Local image compression for Codex: 1024px JPEG copies, automatic view_image optimization, and duplicate image-read blocking.",
   "author": {
     "name": "Local"
