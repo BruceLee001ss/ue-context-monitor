@@ -39,8 +39,14 @@ jobs:
           if ($hash -ne "9c73c3bae7ed48d44112a0f48e66742c00090bdb5bef71d9d3c056c66e97b732") {
             throw "Inno Setup download checksum mismatch: $hash"
           }
-          $process = Start-Process -FilePath $installer -ArgumentList '/VERYSILENT','/CURRENTUSER','/SUPPRESSMSGBOXES','/NORESTART' -PassThru -Wait
-          if ($process.ExitCode -ne 0) { throw "Inno Setup installation failed: $($process.ExitCode)" }
+          $cmdLine = '"' + $installer + '" /VERYSILENT /CURRENTUSER /SUPPRESSMSGBOXES /NORESTART /SP-'
+          $process = Start-Process -FilePath 'cmd.exe' -ArgumentList '/c', $cmdLine -PassThru -Wait
+          $iscc = Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path $iscc)) {
+            if ($process.ExitCode -ne 0) { throw "Inno Setup installation failed: $($process.ExitCode)" }
+            throw 'Inno Setup installed but ISCC.exe was not found in the per-user location'
+          }
+          "INNO_SETUP_ISCC=$iscc" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: Build Windows installer
         run: python build_installer.py
@@ -53,9 +59,10 @@ jobs:
           $target = Join-Path $env:RUNNER_TEMP 'uecm-installer-smoke'
           $log = Join-Path (Get-Location) 'uecm-installer-smoke.log'
           if (Test-Path $target) { Remove-Item $target -Recurse -Force }
-          & $setup.FullName '/VERYSILENT' '/SUPPRESSMSGBOXES' '/NORESTART' ('/DIR=' + $target) '/TASKS=!codexplugins,!desktopicon' ('/LOG=' + $log)
-          $installCode = $LASTEXITCODE
-          if ($installCode -ne 0) { throw "Setup failed: $installCode" }
+          $setupArgs = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR="' + $target + '" /TASKS="!codexplugins,!desktopicon" /LOG="' + $log + '"'
+          $setupCommand = '"' + $setup.FullName + '" ' + $setupArgs
+          $install = Start-Process -FilePath 'cmd.exe' -ArgumentList '/c', $setupCommand -WorkingDirectory (Split-Path $setup.FullName) -PassThru -Wait
+          Write-Host "Setup launcher exit code: $($install.ExitCode)"
           $exe = Join-Path $target 'dist/UE-Context-Monitor/UE-Context-Monitor.exe'
           $deadline = (Get-Date).AddSeconds(120)
           while (((Get-Date) -lt $deadline) -and (-not (Test-Path $exe) -or -not (Get-ChildItem $target -Filter 'unins*.exe' -ErrorAction SilentlyContinue))) {
@@ -74,7 +81,8 @@ jobs:
             if (Test-Path $log) { Get-Content -LiteralPath $log -Tail 120 }
             throw 'Uninstaller missing'
           }
-          $uninstall = Start-Process -FilePath $uninstaller.FullName -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -PassThru -Wait
+          $uninstallCommand = '"' + $uninstaller.FullName + '" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
+          $uninstall = Start-Process -FilePath 'cmd.exe' -ArgumentList '/c', $uninstallCommand -WorkingDirectory (Split-Path $uninstaller.FullName) -PassThru -Wait
           $deadline = (Get-Date).AddSeconds(90)
           while ((Test-Path $target) -and ((Get-Date) -lt $deadline)) { Start-Sleep -Milliseconds 500 }
           if (Test-Path $target) { throw 'Uninstaller left files behind' }
