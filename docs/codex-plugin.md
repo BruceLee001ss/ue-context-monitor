@@ -4,7 +4,7 @@
 
 ## 两个独立插件
 
-Codex 集成已经拆成两个可以分别启用的插件，它们仍登记在同一个本地 marketplace `ue-context-monitor` 中：
+Codex 集成已经拆成两个可以分别启用的插件，它们都登记在同一个本地 marketplace **`local-tools`** 中：
 
 | 显示名 | plugin id | 职责 |
 |---|---|---|
@@ -28,7 +28,7 @@ Codex 集成已经拆成两个可以分别启用的插件，它们仍登记在�
    - 注册本地 marketplace，安装 `ue-context-monitor` 和 `image-compressor` 两个插件
    - 创建 `UE 续航` 桌面快捷方式（优先指向原生 App）
 4. 完全退出并重新打开 Codex 桌面版
-5. 打开 Codex 的 `/hooks`，审核并信任 **图片压缩** 的 hook
+5. Desktop 版打开 **设置 → 钩子（Hooks）**，或在输入框下方点击 **Review hooks**，审核并信任 **图片压缩** 的 hook；仅 CLI 使用 `/hooks`
    - 更新 hook 脚本后 Codex 会再次要求审核；不信任时图片不会被自动压缩，也不会拦截重复读图
    - 拆分前的 hook 属于旧 UE 插件，拆分后以新的「图片压缩」为准
 6. 新对话里试：
@@ -38,13 +38,15 @@ Codex 集成已经拆成两个可以分别启用的插件，它们仍登记在�
 
 > 安装时如果 Codex 正在运行，插件缓存可能被占用。完全退出 Codex 后重新运行 `install.cmd`。
 
+> **从 0.8.3 或更早版本升级：** marketplace 名已从 `ue-context-monitor` 改为 `local-tools`。安装器会尝试移除旧插件登记；如果旧缓存被运行中的 Codex 占用，先完全退出 Codex 再运行一次。已有的项目级插件配置也应把 `ue-context-monitor@ue-context-monitor` 改成 `ue-context-monitor@local-tools`。
+
 ### 手动安装
 
 ```powershell
 python -m pip install --user pillow requests tomlkit pystray
 codex plugin marketplace add <这个仓库的完整路径>
-codex plugin add ue-context-monitor@ue-context-monitor
-codex plugin add image-compressor@ue-context-monitor
+codex plugin add ue-context-monitor@local-tools
+codex plugin add image-compressor@local-tools
 ```
 
 `codex` 不在 PATH 时可以使用 Codex 桌面自带的 `codex.exe`。
@@ -55,17 +57,17 @@ Codex 支持项目级插件开关（项目必须已信任）。如果不想让 U
 
 1. 在 `~/.codex/config.toml` 里关闭全局 UE 插件（或在 Codex 插件页关掉它）：
    ```toml
-   [plugins."ue-context-monitor@ue-context-monitor"]
+   [plugins."ue-context-monitor@local-tools"]
    enabled = false
    ```
 2. 在 UE 项目根目录的 `.codex/config.toml` 里启用：
    ```toml
-   [plugins."ue-context-monitor@ue-context-monitor"]
+   [plugins."ue-context-monitor@local-tools"]
    enabled = true
    ```
 3. 「图片压缩」继续全局启用即可：
    ```toml
-   [plugins."image-compressor@ue-context-monitor"]
+   [plugins."image-compressor@local-tools"]
    enabled = true
    ```
 
@@ -105,7 +107,7 @@ Codex 支持项目级插件开关（项目必须已信任）。如果不想让 U
   - `~/.codex/ue-context-monitor/`（图片副本、hook 状态、缓存、日志）
   - 用户明确操作时的项目 EngineWire 配置
 - 除了访问本机 `127.0.0.1` 的 UE MCP 健康检查，不发送网络请求。
-- hook 是本地脚本，必须在 Codex 的 `/hooks` 里由用户审核并信任。
+- hook 是本地脚本，必须在 Codex 桌面版的 **设置 → 钩子（Hooks）** / **Review hooks** 里由用户审核并信任（CLI 使用 `/hooks`）。
 
 ## 目录
 
@@ -153,7 +155,7 @@ native/                                 原生桌面 App（不依赖插件）
   python build_release.py
   ```
 - 本机用 `codex-cli 0.167.0-alpha.4.1` 验证过：一个 marketplace 安装两个插件、分别写入 `enabled`、项目级配置能覆盖用户级设置、图片 MCP 工具调用、图片 hook 的压图/拦截/压缩后重置、UE 工具面只列出 UE 工具。
-- 真实 Codex 对话里首次使用图片 hook 仍需要在 `/hooks` 人工信任；这是 Codex 的宿主权限流程，不由安装器绕过。
+- 真实 Codex 对话里首次使用图片 hook 仍需要在桌面版 **设置 → 钩子（Hooks）** / **Review hooks** 里人工信任；这是 Codex 的宿主权限流程，不由安装器绕过。
 
 ## License
 

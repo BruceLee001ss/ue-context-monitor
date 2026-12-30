@@ -45,12 +45,22 @@ class SplitManifestTests(unittest.TestCase):
 
     def test_marketplace_exposes_both_plugins(self):
         marketplace = json.loads((ROOT / ".agents" / "plugins" / "marketplace.json").read_text(encoding="utf-8"))
+        self.assertEqual(marketplace["name"], "local-tools")
         names = [entry["name"] for entry in marketplace["plugins"]]
         self.assertEqual(names, ["ue-context-monitor", "image-compressor"])
         image_entry = next(entry for entry in marketplace["plugins"] if entry["name"] == "image-compressor")
         self.assertEqual(image_entry["source"], "./plugins/image-compressor")
         ue_entry = next(entry for entry in marketplace["plugins"] if entry["name"] == "ue-context-monitor")
         self.assertEqual(ue_entry["source"], "./plugins/ue-context-monitor")
+
+    def test_image_plugin_has_its_own_icon(self):
+        image_icon = (IMAGE_PLUGIN / "assets" / "icon.png").read_bytes()
+        ue_icon = (ROOT / "assets" / "icon.png").read_bytes()
+        self.assertNotEqual(image_icon, ue_icon)
+        self.assertTrue((IMAGE_PLUGIN / "assets" / "make_icon.py").is_file())
+        manifest = json.loads((IMAGE_PLUGIN / ".codex-plugin" / "plugin.json").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["interface"]["composerIcon"], "./assets/icon.png")
+        self.assertEqual(manifest["interface"]["logo"], "./assets/logo.png")
 
     def test_ue_plugin_has_no_image_hooks_and_image_plugin_is_self_contained(self):
         ue_manifest = json.loads((UE_PLUGIN / ".codex-plugin" / "plugin.json").read_text(encoding="utf-8"))

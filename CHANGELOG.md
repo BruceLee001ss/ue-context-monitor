@@ -1,3 +1,13 @@
+# 0.8.4 — 2026-12-30
+
+## Clean marketplace label + dedicated 图片压缩 icon
+
+- Renamed the local Codex marketplace from `ue-context-monitor` to **`local-tools`**. The plugin rows now read `图片压缩 local-tools` and `UE 续航 local-tools` instead of putting the image plugin under a UE-named marketplace. Plugin IDs become `image-compressor@local-tools` and `ue-context-monitor@local-tools`.
+- `install.ps1` now installs into `local-tools` and attempts to remove the legacy `ue-context-monitor` plugin registrations and marketplace entry. Docs explain how to update existing project-level config keys.
+- Added a dedicated **图片压缩** icon: a green squircle with a white photo card, sun, hills and a dark-green compression-arrow badge. The UE 续航 plugin keeps the blue UE icon. Source generator: `plugins/image-compressor/assets/make_icon.py`.
+- Corrected the Desktop hook-trust guidance: `Settings → Hooks` / **Review hooks** in the desktop app; `/hooks` is the CLI command. The installers and README now say the same.
+- Tests: 24 passing (added a marketplace-name assertion and an icon uniqueness check).
+
 # 0.8.3 — 2026-12-30
 
 ## GitHub Actions packaging fix

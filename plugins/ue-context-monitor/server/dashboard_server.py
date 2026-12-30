@@ -77,7 +77,7 @@ def start_mini_widget(project: str, port: int) -> dict:
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "UEContextMonitor/0.8.3"
+    server_version = "UEContextMonitor/0.8.4"
     protocol_version = "HTTP/1.1"
 
     def log_message(self, fmt, *args):  # keep the server quiet

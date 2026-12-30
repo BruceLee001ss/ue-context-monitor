@@ -1,6 +1,6 @@
 {
   "name": "ue-context-monitor",
-  "version": "0.8.3",
+  "version": "0.8.4",
   "description": "Local UE context monitor for Codex Desktop: token/compaction status, threshold settings, error explanations, EngineWire budget, log digests, and handoff summaries.",
   "author": {
     "name": "Local"

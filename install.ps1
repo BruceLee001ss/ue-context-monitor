@@ -10,7 +10,7 @@ param(
 # Stop, so use Continue and check $LASTEXITCODE explicitly instead.
 $ErrorActionPreference = 'Continue'
 $PluginRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
-$Marketplace = 'ue-context-monitor'
+$Marketplace = 'local-tools'
 $PluginIds = @('ue-context-monitor', 'image-compressor')
 
 function Step([string]$Text) { Write-Host "`n==> $Text" -ForegroundColor Cyan }
@@ -146,6 +146,16 @@ if ($marketplaceCode -ne 0) {
     Write-Host '（如果该 marketplace 已存在，会忽略这个错误并继续）' -ForegroundColor DarkGray
 }
 
+# 0.8.4 renamed the marketplace from ue-context-monitor to local-tools. Remove
+# legacy plugin registrations/cache entries when possible; if Codex is holding
+# the old cache, the caller is already warned to quit and retry.
+Step '清理旧版 marketplace 登记（如有）'
+$legacyMarketplace = 'ue-context-monitor'
+foreach ($legacyId in @('ue-context-monitor', 'image-compressor')) {
+    & $codex plugin remove "$legacyId@$legacyMarketplace" --json 2>$null | Out-Null
+}
+& $codex plugin marketplace remove $legacyMarketplace --json 2>$null | Out-Null
+
 function Install-CodexPlugin {
     param([string]$Id)
     Step "安装 $Id 插件"
@@ -223,7 +233,7 @@ Write-Host ' 安装完成' -ForegroundColor Green
 Write-Host '========================================' -ForegroundColor DarkGray
 Write-Host '接下来：'
 Write-Host '  1. 完全退出并重新打开 Codex 桌面版'
-Write-Host '  2. 在 Codex 里打开 /hooks，审核并信任 图片压缩'
+Write-Host '  2. 在 Codex 桌面版打开 设置 → 钩子（Hooks），审核并信任 图片压缩（CLI 才用 /hooks）'
 Write-Host '     （图片压缩与 UE 续航 现在是两个独立插件，可在插件页分别开关）'
 Write-Host '  3. 新开对话，输入：看下 UE 续航'
 Write-Host '     （返回短文字摘要；要打开完整界面，说：打开 UE 仪表盘）'
