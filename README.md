@@ -2,7 +2,7 @@
 
 **给 Unreal Engine 开发用的本地上下文 / 图片预算监控桌面 App。**
 
-![version](https://img.shields.io/badge/version-0.8.5-blue.svg)
+![version](https://img.shields.io/badge/version-0.8.6-blue.svg)
 ![license](https://img.shields.io/badge/license-MIT-green.svg)
 ![platform](https://img.shields.io/badge/platform-Windows%2010%2F11-lightgrey.svg)
 ![UI](https://img.shields.io/badge/UI-Qt%20Widgets%20%2F%20PySide6-41CD52.svg)
@@ -38,7 +38,7 @@
 
 ## 下载运行（Windows）
 
-1. 在 GitHub 的 **Releases** 下载 `UE-Context-Monitor-0.8.5-windows-x64.zip`。
+1. 在 GitHub 的 **Releases** 下载 `UE-Context-Monitor-0.8.6-windows-x64.zip`。
 2. 解压到普通目录，双击 `UE-Context-Monitor.exe`。
 3. 不需要安装 Python、Node、浏览器或 WebView2 运行时。
 
@@ -156,9 +156,9 @@ Codex 会话日志 / SQLite / 项目配置
 | **图片压缩** | `image-compressor` | `compress_image`、`open_image_original`、自动优化 `view_image`、拦截同内容重复读图 |
 | **UE 续航** | `ue-context-monitor` | `ue_context_status`、UE 仪表盘、阈值、日志摘要、EngineWire 预算、交接摘要 |
 
-Codex 侧边栏是 iPhone 风格的紧凑伴侣界面：大号 token 数、阈值进度条、分组指标、交接/图片/走势卡片和底部 Tab 栏；原生桌面 App 保持 macOS 风格，两者共用图标、蓝绿配色和交互语义。
+Codex 侧边栏是 iPhone 风格的紧凑摘要卡：大号 token 数、阈值进度条、分组指标、图片压缩和操作入口。走势图和其他视图留在完整窗口中；原生桌面 App 保持 macOS 风格，两者共用图标、蓝绿配色和交互语义。
 
-![Codex 侧边栏](docs/screenshots/mcp-sidebar-0.8.5.png)
+![Codex 侧边栏](docs/screenshots/mcp-sidebar.png)
 
 插件里的图片 hook 现在只属于「图片压缩」。安装两个插件：
 
@@ -193,7 +193,7 @@ enabled = true
 - Codex 的 UE 插件必须自包含，所以 `plugins/ue-context-monitor/server/` 镜像 `server/` 中的 Python 文件与 `dashboard.html`；修改共享代码后同步镜像，`build_release.py` 和测试都会检查两份一致。
 - 构建：`python native/build.py`。输出：
   - `dist/UE-Context-Monitor/UE-Context-Monitor.exe`（便携文件夹，直接运行）
-- `dist/UE-Context-Monitor-0.8.5-windows-x64.zip`
+- `dist/UE-Context-Monitor-0.8.6-windows-x64.zip`
 - GitHub Actions：`.github/workflows/windows-build.yml` 会在 push / PR 构建；打 `v*` tag 时自动创建 Release 并上传 zip。
 - 需要 Qt 原生界面、窗口行为与打包的更多细节，见 [native/README.md](native/README.md)。
 

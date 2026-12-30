@@ -1,3 +1,13 @@
+# 0.8.6 — 2026-12-31
+
+## Simpler iPhone-style sidebar: one card, no tab bar
+
+- Removed the compact sidebar's bottom tab bar and the separate handoff, image and trend cards. The sidebar is now one iOS-style summary card plus the app header.
+- The single card keeps the essentials only: large token count, compact usage badge, threshold progress bar, latency/UE chips, three metrics, image-compression row, and a primary **生成交接摘要** button with a quiet **打开完整窗口** link.
+- The usage chart and the other secondary views remain in the full dashboard. This keeps the sidebar glanceable instead of replicating the whole app.
+- The native Qt app stays macOS-style; both surfaces keep the same app icon, blue/green palette, typography and action semantics.
+- Version scope unchanged: native app and UE 续航 plugin are **0.8.6**; the image-compressor plugin remains **0.8.4** and its trusted hooks do not need re-approval.
+
 # 0.8.5 — 2026-12-31
 
 ## iPhone-style Codex sidebar, continuous with the macOS-style app

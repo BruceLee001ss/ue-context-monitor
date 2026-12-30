@@ -102,7 +102,7 @@ server, and the image hook's compress → duplicate-block → compact-reset cycl
 
 ## Platform notes
 
-- Windows is the tested target for 0.8.5.
+- Windows is the tested target for 0.8.6.
 - Qt, QSettings, tray, autostart helper and the core are portable. macOS/Linux
   packaging and a native global-hotkey adapter remain future work; on those
   platforms the hotkey is a no-op today.
