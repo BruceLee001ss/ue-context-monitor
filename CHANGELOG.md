@@ -1,3 +1,12 @@
+# 0.7.1 — 2026-12-30
+
+## Mini mode now replaces the full window
+
+- `Ctrl+Alt+U`, the tray's **显示 Mini 悬浮条**, and the in-app Mini button now minimize the main window when it is open, so the Mini actually replaces the full window instead of floating on top of it.
+- Clicking the Mini restores the full window and hides the Mini. Restoring the window from the taskbar hides the Mini automatically; minimizing the window shows the Mini (existing behavior).
+- Polling treats a minimized window with no visible Mini as inactive, so background refresh stays at the 15-second cadence rather than the visible 2-second cadence.
+- Verified with a timed Qt event-loop test: `show_mini` → main minimized + Mini visible; taskbar restore → Mini hidden; minimize main → Mini visible; `show_main` → window normal + Mini hidden.
+
 # 0.7.0 — 2026-12-30
 
 ## Native desktop app (Qt Widgets + PySide6, no WebView)

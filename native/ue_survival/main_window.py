@@ -288,7 +288,9 @@ class MainWindow(QMainWindow):
 
     def _sync_poll_interval(self) -> None:
         """Poll frequently while visible, lazily while only the tray remains."""
-        visible = self.isVisible() or (self._mini is not None and self._mini.isVisible())
+        visible = (self.isVisible() and not self.isMinimized()) or (
+            self._mini is not None and self._mini.isVisible()
+        )
         interval = 2000 if visible else 15000
         if self._timer.interval() != interval:
             self._timer.setInterval(interval)
@@ -901,8 +903,14 @@ class MainWindow(QMainWindow):
 
     def changeEvent(self, event) -> None:
         super().changeEvent(event)
-        if event.type() == QEvent.WindowStateChange and self.isMinimized() and self._tray_available:
+        if event.type() != QEvent.WindowStateChange:
+            return
+        if self.isMinimized() and self._tray_available:
             QTimer.singleShot(0, self.show_mini)
+        elif self.isVisible() and not self.isMinimized():
+            if self._mini is not None and self._mini.isVisible():
+                self._mini.hide()
+            self._sync_poll_interval()
 
     # ------------------------------------------------------------------
     # Toast and windows
@@ -940,6 +948,10 @@ class MainWindow(QMainWindow):
         self._mini.update_status(self._last_status)
         self._mini.show()
         self._mini.raise_()
+        # Mini replaces the full window. Minimizing keeps the familiar taskbar
+        # entry; restoring from the taskbar auto-hides the Mini again.
+        if self.isVisible() and not self.isMinimized():
+            self.showMinimized()
         self._sync_poll_interval()
         self.refresh()
 

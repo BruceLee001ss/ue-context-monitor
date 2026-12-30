@@ -27,8 +27,11 @@ Options:
 
 - System tray: **显示仪表盘 / 显示 Mini 悬浮条 / 开机自启 / 退出 UE 续航**
 - Close button hides the window to tray; the app keeps polling slowly in the background.
-- `Ctrl+Alt+U` shows the always-on-top Mini (Windows; the hotkey is isolated in `shell.py` for porting).
-- Click the Mini to restore the window; drag it anywhere; right-click it to hide.
+- `Ctrl+Alt+U` shows the always-on-top Mini and minimizes the full window
+  (Windows; the hotkey is isolated in `shell.py` for porting).
+- Click the Mini to restore the window (the Mini hides itself); drag it
+  anywhere; right-click it to hide. Minimizing the window also shows the Mini,
+  and restoring from the taskbar hides it again.
 - Launching a second copy only wakes the existing window (single instance).
 - Image files can be dropped on the window or pasted with `Ctrl+V` (when the clipboard holds an image).
 - Project menu: add an existing UE project, remove manual entries, or switch projects.
@@ -88,7 +91,7 @@ dist\UE-Context-Monitor\UE-Context-Monitor.exe --smoke-test --screenshot smoke.p
 
 ## Platform notes
 
-- Windows is the tested target for 0.7.0.
+- Windows is the tested target for 0.7.1.
 - Qt, QSettings, tray, autostart helper and the core are portable. macOS/Linux
   packaging and a native global-hotkey adapter remain future work; on those
   platforms the hotkey is a no-op today.

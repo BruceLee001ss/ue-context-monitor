@@ -38,7 +38,7 @@ except Exception:  # pragma: no cover - health checks degrade to unavailable
 
 
 SERVER_NAME = "ue-context-monitor"
-SERVER_VERSION = "0.7.0"
+SERVER_VERSION = "0.7.1"
 UI_URI = "ui://ue-context-monitor/dashboard.html"
 HERE = Path(__file__).resolve().parent
 DASHBOARD_PATH = HERE / "dashboard.html"
