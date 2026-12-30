@@ -51,11 +51,11 @@ jobs:
           $setup = Get-ChildItem 'dist/installer/UE-Context-Monitor-*-Setup.exe' | Select-Object -First 1
           if (-not $setup) { throw 'Setup EXE not found' }
           $target = Join-Path $env:RUNNER_TEMP 'uecm-installer-smoke'
-          $log = Join-Path $env:RUNNER_TEMP 'uecm-installer-smoke.log'
+          $log = Join-Path (Get-Location) 'uecm-installer-smoke.log'
           if (Test-Path $target) { Remove-Item $target -Recurse -Force }
-          $setupArgs = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/DIR=' + $target, '/TASKS=', '/LOG=' + $log)
-          $install = Start-Process -FilePath $setup.FullName -ArgumentList $setupArgs -PassThru -Wait
-          if ($install.ExitCode -ne 0) { throw "Setup failed: $($install.ExitCode)" }
+          & $setup.FullName '/VERYSILENT' '/SUPPRESSMSGBOXES' '/NORESTART' ('/DIR=' + $target) '/TASKS=!codexplugins,!desktopicon' ('/LOG=' + $log)
+          $installCode = $LASTEXITCODE
+          if ($installCode -ne 0) { throw "Setup failed: $installCode" }
           $exe = Join-Path $target 'dist/UE-Context-Monitor/UE-Context-Monitor.exe'
           $deadline = (Get-Date).AddSeconds(120)
           while (((Get-Date) -lt $deadline) -and (-not (Test-Path $exe) -or -not (Get-ChildItem $target -Filter 'unins*.exe' -ErrorAction SilentlyContinue))) {
@@ -64,6 +64,9 @@ jobs:
           if (-not (Test-Path $exe)) {
             if (Test-Path $log) { Get-Content -LiteralPath $log -Tail 120 }
             if (Test-Path $target) { Get-ChildItem -LiteralPath $target -Recurse -Force | Select-Object -First 40 FullName }
+            $defaultTarget = Join-Path $env:LOCALAPPDATA 'Programs/UE-Context-Monitor'
+            Write-Host "Default target exists: $(Test-Path $defaultTarget)"
+            if (Test-Path $defaultTarget) { Get-ChildItem -LiteralPath $defaultTarget -Force | Select-Object -First 20 FullName }
             throw 'Installed native app missing'
           }
           $uninstaller = Get-ChildItem $target -Filter 'unins*.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
