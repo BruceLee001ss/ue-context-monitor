@@ -1,0 +1,30 @@
+{
+  "name": "ue-context-monitor",
+  "description": "Local UE Context Monitor Codex plugin marketplace.",
+  "owner": {
+    "name": "Local"
+  },
+  "interface": {
+    "displayName": "UE 续航"
+  },
+  "plugins": [
+    {
+      "name": "ue-context-monitor",
+      "description": "Local UE context monitor for Codex Desktop: token/compaction status, threshold settings, error explanations, image compression, duplicate view_image blocking, and handoff summaries.",
+      "source": ".",
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "version": "0.6.0",
+      "category": "productivity",
+      "tags": [
+        "unreal",
+        "ue",
+        "context",
+        "monitor",
+        "image"
+      ]
+    }
+  ]
+}

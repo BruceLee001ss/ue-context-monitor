@@ -1,0 +1,55 @@
+{
+  "description": "Compress view_image inputs locally and block duplicate image reads in the same context cycle.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "view_image",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${PLUGIN_ROOT:-${CLAUDE_PLUGIN_ROOT}}/hooks/image_guard.py\" pre-read",
+            "commandWindows": "if ($env:PLUGIN_ROOT) { $pluginRoot = $env:PLUGIN_ROOT } else { $pluginRoot = $env:CLAUDE_PLUGIN_ROOT }; & py -3 \"$pluginRoot\\hooks\\image_guard.py\" pre-read",
+            "timeout": 40,
+            "statusMessage": "Optimizing image locally..."
+          }
+        ]
+      },
+      {
+        "matcher": "exec",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${PLUGIN_ROOT:-${CLAUDE_PLUGIN_ROOT}}/hooks/image_guard.py\" pre-read",
+            "commandWindows": "if ($env:PLUGIN_ROOT) { $pluginRoot = $env:PLUGIN_ROOT } else { $pluginRoot = $env:CLAUDE_PLUGIN_ROOT }; & py -3 \"$pluginRoot\\hooks\\image_guard.py\" pre-read",
+            "timeout": 40,
+            "statusMessage": "Optimizing image locally..."
+          }
+        ]
+      }
+    ],
+    "PostCompact": [
+      {
+        "matcher": "auto",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${PLUGIN_ROOT:-${CLAUDE_PLUGIN_ROOT}}/hooks/image_guard.py\" post-compact",
+            "commandWindows": "if ($env:PLUGIN_ROOT) { $pluginRoot = $env:PLUGIN_ROOT } else { $pluginRoot = $env:CLAUDE_PLUGIN_ROOT }; & py -3 \"$pluginRoot\\hooks\\image_guard.py\" post-compact",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "manual",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${PLUGIN_ROOT:-${CLAUDE_PLUGIN_ROOT}}/hooks/image_guard.py\" post-compact",
+            "commandWindows": "if ($env:PLUGIN_ROOT) { $pluginRoot = $env:PLUGIN_ROOT } else { $pluginRoot = $env:CLAUDE_PLUGIN_ROOT }; & py -3 \"$pluginRoot\\hooks\\image_guard.py\" post-compact",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

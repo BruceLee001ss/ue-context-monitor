@@ -1,0 +1,386 @@
+# 0.6.0 — 2026-12-30
+
+## Standalone desktop shell: tray, global hotkey, auto-start, window memory
+
+- Windows tray shell via `dashboard_server.py --tray`: pystray icon with menu `显示仪表盘`, `显示 Mini 悬浮条  Ctrl+Alt+U`, `开机自启` (checked, toggles HKCU Run value `UEContextMonitor`), and `退出 UE 续航` (closes UE windows and stops the local server). Missing tray deps fail open: the dashboard server still runs. Tray errors go to `~/.codex/ue-context-monitor/tray.log`.
+- Global hotkey `Ctrl+Alt+U` registers with Win32 `RegisterHotKey` in a background thread and opens/focuses the always-on-top Mini widget for the current project. Hotkey and tray are stopped together on exit.
+- Logon auto-start is per-user HKCU `Software\Microsoft\Windows\CurrentVersion\Run`, no admin needed; it stores `"<pythonw>" "<plugin>\server\dashboard_server.py" --tray --no-browser` so only the tray/server starts silently at logon. New `server/startup.py`.
+- Window position/size memory: new `window_state.json` stores the main app window rect while visible (>=600x400, watcher every 1.5 s); opening a new window restores that rect on the current virtual screen (clamped, minimum 640x400). Single-instance still focuses an existing app window instead of spawning another. Browser tabs with the same page title are not treated as app windows.
+- Installer/runtime: `install.ps1` installs/verifies `pystray` and creates the desktop shortcut with `--tray`; `UE 续航.cmd` also launches with `--tray`; README documents the shell. `server/windowing.py` gains rect/move/close helpers; `server/tray_app.py` is the tray/hotkey controller.
+- No new MCP tools in this release. A full Codex restart is recommended after upgrading so the 0.6.0 server files are loaded.
+- Verified: Python/installer syntax; pystray/hotkey smoke; real `pythonw dashboard_server.py --tray --no-browser` process (`/api/ping` 0.6.0, no tray errors); simulated `Ctrl+Alt+U` opened the Mini for the current MCP project; an Edge app window was moved to 170,150 / 1000x700, saved by the watcher, closed, reopened and restored to the same rect; HKCU auto-start write/read/delete (left off); tray quit closes only app-mode windows and the Mini, never ordinary browser tabs showing the dashboard.
+
+# 0.5.8 — 2026-12-30
+
+## Project management polish + actionable MCP health
+
+- Add-project dialog now has a `选择文件夹…` button that calls new tool `ue_pick_project_folder` (native tkinter folder chooser, `initial` directory, cancel returns empty). Picked path fills the input; clicking 添加 still validates .uproject via `ue_add_project`.
+- New `ue_remove_project(path)` tool + menu footer `－ 移除这个手动项目：<name>` shown only when current project is manual. Removal only deletes the manual projects.json entry; never deletes files or Codex-recent discovered projects. After removal the UI switches to the next remaining project.
+- Project menu rows show a `手动` tag for manually added projects.
+- `EngineWire 未连接` / `MCP` chips (full + compact) are now buttons: click runs `ue_mcp_health` with force refresh, disables while checking, updates chip online/offline + latency + tool count, and shows a result toast (e.g. `UE 工具仍未连接 · 连不上（端口没有监听）`). Title says 点击可重新检测.
+- Tests: MCP click toast/title/class flow; add temp project -> `手动` tag -> remove -> switch back (no files removed); browse click with Playwright route stub fills input; mocked tkinter pick returns selected path/cancel empty. JS/Python syntax + no console errors.
+# 0.5.7 — 2026-12-30
+
+## Codex session switcher
+
+- New session control: top-bar `会话 · <title> ▾` in the full window, and the compact sidebar subtitle (`本会话 · 01:55 开始 …`) is now a clickable session button. Both open one shared session menu.
+- Session menu shows up to 8 recent Codex sessions for the current project: title, model, reasoning effort, updated time, ✓ active. When pinned, a footer `跟随最新会话` clears the pin.
+- Backend: `build_status(project_path, session_id=None)` selects a specific thread (30 candidates / 100 DB fallback), `recentSessions` has active flags, response has `selectedSessionId`. Unknown id returns `session_not_found`. `ue_context_status` / `ue_show_dashboard` schemas accept optional `session_id`; `/api/status?session_id=` works.
+- JS refresh passes the pinned `session_id`; session_not_found clears the pin (and localStorage memory), toasts, and falls back to latest. Switching project / add-project / pending_project resets the session.
+- Chosen session is remembered per project in localStorage and restored on reload; if it no longer exists it falls back to latest.
+- Tests (MyProject4, 3 sessions): latest 好好对照图… 39,756 → 你好 129,107 → 跟随最新 39,756. Compact menu and switching work; detailSub changes 00:42→20:44; no console errors.
+# 0.5.6 — 2026-12-30
+
+## Project manager + single-instance standalone window
+
+- Replaced the native project <select> with a custom popover menu: checkmark for current project, name + path rows, footer `＋ 添加已有项目…`.
+- New `ue_add_project(path)` tool: validates the chosen existing UE project root (must contain `.uproject`; accepts a `.uproject` file path too), stores it in `~/.codex/ue-context-monitor/projects.json`, merges manual entries at the front of `list_recent_projects`, and is immediately selectable.
+- Add-project dialog (paste the project root path) in the top project bar. After adding, the UI switches to it; for a project with no Codex session it shows guidance: `还没有 Codex 会话 · 在 Codex 打开此目录并说「打开 UE 仪表盘」`.
+- Single-instance standalone: `dashboard_server.open_window()` now focuses existing dashboard windows via `windowing.restore_dashboard_windows()` instead of spawning another Edge app window. If the running server gets a new `--project`, it writes `pending_project.json`; `/api/pending_project` is consumed by the standalone page (2s poll) and switches the visible project. (Windows from before this change are not auto-closed.)
+- `实时` live pill's green dot now has a breathing pulse animation (disabled under prefers-reduced-motion).
+- Shortened dropzone hint to `点击 / 拖入 / Ctrl+V` to avoid wrapping; Escape now also closes the project menu.
+- Tests: menu MCP ↔ MyProject4 (39,756 ↔ 41,887), add temp UCMTestProject (valid persisted; cleaned), no-session guidance, pending_project auto-switch, open_window single-instance monkeypatch (restore=1, Popen=0), existing JS/Python syntax.
+# 0.5.5 — 2026-12-30
+
+## Compact sidebar polish, robust UI resource, clearer handoff prompt
+
+- ETA display is now adaptive: <60 分钟 → 分钟；<24h → 小时；<30 天 → 天；更久 → `很久`. The 2,521-minute screenshot value now reads `≈ 1.8 天`.
+- Overview subtitle and compact subtitle append `已压缩 N 次` when compaction happened; hover title shows last compaction time + before→after.
+- Compact sidebar image row gets a small `压图…` button (hidden existing #fileInput → same processFile / image result dialog); 0 images still allows pressing it. No dropzone, Hook counters, or previews were added.
+- `read_dashboard_html()` now falls back to the newest `server/dashboard.html` found under `~/.codex/plugins/cache/ue-context-monitor/ue-context-monitor/*/` when its own adjacent file is missing — survives Codex clearing old version cache dirs with stale MCP server processes (the root cause of the 未能显示 UE 续航 error).
+- `ue_handoff_prompt` template tightened: only current-dialogue facts; do not call tools/read files/run commands; latest confirmed decisions win; use absolute paths; keep tool/command arguments and original error text; distinguish verified vs unverified; include user constraints; output Chinese bullets ≤1000 chars, no preamble; no file modifications.
+- Verified via Playwright: main ETA `≈ 1.8 天`, compact subtitle `本会话 · 01:55 开始 · 已压缩 1 次`, compact `压图…` opens file chooser → compression result dialog (44KB→10KB). JS syntax OK.
+- Double-click-free image input: drop an image anywhere on the page (including the compact card) or Ctrl+V an image from the clipboard → same processFile → compression result dialog. Compact hint `或拖入 / Ctrl+V`; full dropzone text mentions paste; drag highlight. Playwright verified paste and drop both open imageDialog.
+# 0.5.4 — 2026-12-30
+
+## Fix misleading context trend after long idle + compaction
+
+- Root cause: history had 82 samples spanning 12-29 01:55 → 12-30 14:27, with a 35-hour idle gap. The chart used real elapsed time as x, crushing the actual 1.3h accrual into the left edge; the 4 intermediate HH:MM ticks wrapped across midnight (20:11, 05:19). After a compaction (168,398 → 28,073 → 36,534), the burn-rate window included the drop, so ETA showed `—`.
+- Chart now uses sample-index x-axis (equal spacing per sample) and dates on ticks/range; header says `按采样点`; tooltip explains idle gaps no longer flatten the curve. Tick labels now 01:55 / 02:07 / 02:25 / 02:55 / 12-30 14:27.
+- Added a dashed `压缩` marker at the first sample after the last compaction (from status.compaction.lastAt). Removed the previous forecast line: its endpoint x equalled the last sample x, so it had zero length.
+- computeBurn(history, usage, compactedAt) now ignores points at/before last compaction when the window crosses it; falls back to post-compaction points. ETA recovers to `≈ 9 分钟`; caption reads `按压缩后 1 分钟 +15,837 tokens/分钟`.
+- Detail range/jump clock labels also date-aware; compact sidebar ETA uses the same fixed burn.
+- Version 0.5.4.
+
+# 0.5.3 — 2026-12-30
+
+## Compact MCP App sidebar
+
+- When `window.parent !== window` (Codex MCP App), the full three-page shell is hidden and a new #compact one-screen summary is shown instead — no tabs, project picker, image drop, trend chart, settings or detail rows.
+- Compact card: project chip + live pill; 上下文续航 with tokens / pct; progress bar + threshold tick; 剩余 / 距阈值 / ETA; 首 token + EngineWire chips; one-line warning (when present); image line; 更新于; buttons 生成交接摘要 and 打开完整窗口.
+- Standalone window keeps the full three-page app. Compact mode is chosen by host context (`standalone=false`), not by viewport width. Sidebar data reuses the same status payload / computeBurn / chips.
+- Sidebar empty/no-session state handled. Verified with a host stub: iframe at 520x860 → standalone=false, compact visible, window hidden, panel 387 high, no horizontal overflow or console errors.
+- Fixed duplicate id `compFoot`: image result dialog now uses `imgCompFoot`, so its footer text no longer overwrites the context-composition footnote.
+- Version 0.5.3.
+
+# 0.5.2 — 2026-12-30
+
+## Typography / spacing refinements (from reference layout)
+
+- Sidebar widened 206→224, nav 14px / 35px high, brand icon 52px; active item now white raised card with blue icon & shadow. Section label becomes "工作区"; footer is a soft card with green status dot.
+- Project bar drops the "项目" text; select 15px / 36px high; path 12px. Page h1 34px with inline sub; "实时" becomes a soft green pill; overview gets "更新于 HH:MM:SS".
+- Hero: number 106px, pct 62px, h2 20px, metric value 32px with vertical dividers, taller chips; images card 372px; mini chart grows to 110px and now draws 5 local-time x ticks and a dashed forecast segment from the current point to the threshold line. Unit is "tokens/分钟".
+- Settings rows slightly larger for consistency (icon 34, title 17, 12.5px description).
+- Responsive rechecked at 1440/1100/760/560; no horizontal overflow / no console errors. (1440 page heights: home 638, detail 590, settings 527.)
+- No data/feature changes.
+
+# 0.5.1 — 2026-12-30
+
+## Settings page + sidebar polish (SayAll-inspired)
+
+- Sidebar selected item now uses a soft blue tint with blue text/icon instead of neutral gray.
+- Settings page regrouped into section labels (`上下文` / `规则说明`) with a single grouped card: icon tile (32px rounded square) + title + description + right-side status/action.
+- EngineWire budget and auto-compact threshold now share one grouped card with hairline divider. EngineWire state rendered as pill: green `已生效`, amber for not-yet-live/pending restart, gray for custom/error. Threshold value enlarged at right.
+- "省上下文规则在做什么" card now lives under the `规则说明` section label.
+- All ids/logic kept: budget apply/revert, threshold edit + quick 60/70% buttons, more diagnostics, image flow.
+- Verified at 1440x900: settings rows 2, pageH 522, no overflow / console errors; version 0.5.1.
+
+# 0.5.0 — 2026-12-30
+
+## macOS-style three-page dashboard
+
+- New shell: macOS-style window with sidebar 首页 / 详情 / 设置. Project picker moved out of the 206px sidebar to a roomy top project bar (项目 [MCP ▾] D:\Project\...; select font 13px, height 30). Sidebar keeps brand/nav only.
+- 首页: battery-style hero (163,251 / 63.2% / threshold mark / 剩余 / 距阈值 / ≈9 分钟 by last-15-min slope), TTFT and EngineWire online/latency chips in the hero head, 336px image-compression card (drag/click, 16张·3.97MB·偏大, Hook status, repeated-view counters), and a mini context-trend sparkline. The 上下文构成 card and full trend chart are gone from home.
+- 详情: 上下文构成 as the top hero, 4 categories estimated from real session text volume (not official token attribution): 工具输出 226,462 (47.5%), 工具调用与代码 144,845 (30.4%), 指令与状态 96,182 (20.2%), 对话与推理 8,965 (1.9%); total 476,454 chars; images (16, 3.97MB) explicitly excluded; warnings (#alerts) moved here; status rows and top-3 sample jumps below.
+- 设置: EngineWire budget card, threshold card with one-click 60/70% quick rows when unset, “rules in practice” explainer. All old dialogs kept: 更多诊断 via btnDetail, threshold edit dialog, new image-result dialog with copy/view-original/send-to-Codex. Mini widget + MCP App mode actions preserved.
+- SessionTracker composition: character counts for toolOutput / toolCall / instructions (base + developer + world_state) / dialogue + reasoning summary; compaction resets body counters and counts the summary in dialogue. build_status now exposes `composition`; fields: estimated, basis=characters, totalChars, top, groups[{id,label,chars,share}], note, afterCompaction.
+- Responsive: <=1100px sidebar becomes a top bar, cards stack; <=680px hero shrinks / metrics stack. Tested 1440/1000/760/560: no horizontal overflow; 1440 home page 598px; details 590; settings 475. No console errors.
+- Interactions tested: project switch MCP↔MyProject4, nav pages, alert pill→详情, More dialog, threshold dialog, image upload → compression dialog (44KB→10KB, -76.5%), EngineWire budget state with MCP offline.
+- Backups: old dashboard kept at workspace root `ue-context-monitor-dashboard-v0.4.0-backup.html`.
+
+# 0.4.0 — 2026-12-30
+
+## EngineWire context-budget button + tool
+
+- New `ue_enginewire_budget` MCP tool: action `status` | `apply` | `revert`; project-scoped; refuses to overwrite a custom `NativeMCPInstructions`; revert removes only UE 续航's exact line (extra content -> manual).
+- Dashboard: new row `EngineWire 上下文预算` under UE 工具连接. Shows 未启用 / 已写入·重启 UE 后生效 / 已写入·下次开 UE 生效 / 已生效 / 已有自定义说明，不覆盖. Button toggles 优化 ↔ 撤销.
+- `probe_mcp` now records `instructionsChars` and `hasContextBudget` from initialize; status has mcp.hasContextBudget + top-level enginewireBudget. UI shows 已生效 only when the live EngineWire instructions contain the marker.
+- build_status includes enginewireBudget; status_text adds a short budget line; SKILL mentions the tool; README/docs updated.
+- Verified: real project applied/1181; temp fixture missing→apply→applied→revert; custom protection; no EngineWire section rejected; JS syntax OK.
+
+# 0.3.3 — 2026-12-29
+
+## EngineWire context-budget verification script
+
+- Added server/verify_enginewire_context.py: reads project DefaultGame.ini, calls EngineWire initialize, checks instructions for the budget marker (and reports appended char count), lists gateway tools, optionally runs a tiny search (limit 4 / maxBytes 4096).
+- Clear failure output when UE/EngineWire (port 3000) is not running.
+- README: how to verify and expected PASS output.
+
+# 0.3.2 — 2026-12-29
+
+## EngineWire gateway context budget
+
+- Read EngineWire 0.6.0 MCP instructions/source: one `unreal` gateway tool; search defaults limit 12 / up to 24,576 bytes, describe default 20 rows; search/describe/execute rows carry nextCall and signature+executeCall.
+- Measured the current session's 126 enginewire.unreal calls: 736,272 chars ≈184k tokens. 86 executes = 558k chars; 4x inspect.query_object lookup=list limit100 ≈60k each; 4x control_actor.list limit100 ≈57k each; summary:true was 2,216 chars (~25x smaller). No search call used maxBytes.
+- Wrote project-specific `NativeMCPInstructions` (1,181 chars) to D:\Project\UE5\MCP\Config\DefaultGame.ini (backup in workspace). Applies on next UE restart; source confirms it is appended after ServerInfo instructions.
+- SKILL.md adds EngineWire gateway budget rules (limit/maxBytes, filters, skip describe when signature+executeCall, summary for actor lists, prefer actor-specific lookup, reuse results, no blind paging).
+- Our initialize instructions also mention EngineWire limit/maxBytes/summary budget.
+- Docs: docs/enginewire-context-budget.md contains data, rules, revert/other-project notes.
+
+# 0.3.1 — 2026-12-29
+
+## First-token hint + context hygiene rules
+
+- TTFT tile subline now shows reasoning effort (current: 整轮 29.3 分钟 · xhigh).
+- When last TTFT is ≥30s the ? tooltip explains the measured value + reasoning effort and suggests lowering reasoning effort for routine iteration or using a handoff + fresh conversation. (Current: 93.1s, xhigh.)
+- SKILL adds context-hygiene rules: do not re-read unchanged files, use rg -n line windows, trust ue_digest_log, reuse established facts, mention reasoning/context when TTFT is large.
+
+# 0.3.0 — 2026-12-29
+
+## ue_digest_log — compress UE logs before they enter context
+
+- New MCP tool `ue_digest_log(path, max_errors=6, include_warnings=false, max_chars=6000)`.
+- Local read (≤64MB full; larger files read head 16MB + tail 48MB with a note), timestamp/frame/LogXxx/severity prefix stripping, unique error grouping (normalizes addresses/numbers), count, first/last line, first/last timestamp, example, stack context (4 lines max) and short tail.
+- Sorting: fatal → error → warning, then count desc; omitted group/line counts reported. Text output capped by max_chars; structuredContent has groups/tail/counts.
+- Warning-only lines are classified before compiler-code patterns (warning C4996 is warning, not error); zero-summary lines (0 errors / no errors) ignored.
+- Prefilter uses cheap substring checks (70MB / 1.77M lines: 21.9s → 2.76s after two optimizations).
+- Skill + initialize instructions now say: before reading a large UBT/Live Coding/Editor/crash log, call ue_digest_log first.
+- README: usage and details for the tool.
+
+# 0.2.23 — 2026-12-29
+
+## Stop text-selection drag ghosts across the UI
+
+- After the logo became pointer-events:none, dragging there fell through to the headline and started a text-selection drag (Edge's 松开鼠标以搜索文本 popup + translucent drag ghost).
+- The page chrome is now non-selectable by default (html/body user-select:none). Inputs, .mono paths, .code values, .pathbox and .dialogbody explicitly restore user-select:text so copy workflows still work.
+- Added a capture-phase document dragstart preventDefault as a safety net.
+- Verified with real pointer drags on the logo and headline: selection empty, dragstart count 0; body/h1 user-select none, projectPath/dialog text.
+
+# 0.2.22 — 2026-12-29
+
+## App logo is no longer draggable
+
+- Fix: HTML <img> is draggable by default, so grabbing the big UE logo produced a drag ghost. The appicon now has draggable="false" and CSS -webkit-user-drag:none / pointer-events:none / user-select:none.
+- Verified with a real pointer drag: dragstart count 0, draggable false.
+
+# 0.2.21 — 2026-12-29
+
+## Hook health is now visible
+
+- Added a Hook status indicator to the image-compression ledger line: green `Hook 已生效 · 已见 N 张` when the hook state has any seen/compressed/blocked activity.
+- With embedded images but an empty ledger (current state: 16 images, seen=compressed=blocked=0), it shows amber `Hook 未见触发 · 可能未信任`. The ? explains both causes: no view_image call yet, or Hooks not trusted in Codex Settings → Hooks / /hooks.
+- No images → neutral `Hook 尚无记录` (not an alarm).
+- The same hint is appended to the ue_context_status text summary when images exist but hook activity is absent.
+
+# 0.2.20 — 2026-12-29
+
+## A quieter, less "AI-dashboard" look
+
+- Removed the blue radial glow behind the page; background is now flat system gray.
+- App icon blue glow → small neutral shadow.
+- Cards: 26px → 18px radius, heavy 34px shadow → 1px border + tiny shadow; alert 18 → 14.
+- Primary button: blue gradient pill → flat #007AFF rounded-10. Quick threshold pills → rounded-8. Version badge → plain muted text.
+- Progress bar and chart area: solid colors / halved green area gradient; bar glow removed.
+- Hero number 70 → 58px, percent 32 → 28px, stats tiles 16 → 12 radius, smaller pills and lighter icon shadow.
+
+# 0.2.19 — 2026-12-29
+
+## Move the 自动压缩 count beside the threshold line
+
+- Removed the 自动压缩 stat tile from the right 2×2 grid; the count now sits inline beside 距自动压缩线 / 阈值: `自动压缩 0 次 · 尚未发生 ?`.
+- The help ? tooltip moved with the count (same explanation text).
+- Right stats now use a 2+1 layout: 实际工具调用 + 首 token 延迟 on row 1; UE 工具连接 spans the full row 2 (label left, value/status right).
+- Responsive check at 1440/900/760: no horizontal overflow; underbar stays one 16px line at these widths.
+
+# 0.2.18 — 2026-12-29
+
+## 上下文详情 lives beside the context card
+
+- Moved 上下文详情 out of the ⋯ menu to a blue "上下文详情 ›" link at the right of the 上下文走势 heading — immediately next to the data it explains.
+- Removed both context-related items (上下文详情, 自动压缩阈值…) from the ⋯ menu. 修改阈值 / 设置阈值 already sits inline beside the usage bar; the menu is now about window/host actions only.
+- In standalone mode the ⋯ button is hidden entirely (在右侧打开 / 独立窗口 don't apply). In MCP App mode it still contains 在右侧打开 (or 回到对话) and 独立窗口.
+- Removed the now-unused menu separator.
+
+# 0.2.17 — 2026-12-29
+
+## Taskbar favicon: bare bold UE (small-size readability)
+
+- Even the ring+UE 64px favicon still looked busy at 36px on the 150% Windows taskbar. The favicon is now a large bold UE on the blue squircle only — no ring, no inner gradient detail.
+- Page header logo + title remain the full detailed artwork (reverted in 0.2.16). ICO small frames remain unchanged.
+- Note: Windows draws taskbar buttons at ~36px on 150% scaling, so this is a small-size readability optimization rather than true hi-dpi detail. If a taskbar button still shows a previous favicon, F5 / reopen the app window.
+
+# 0.2.16 — 2026-12-29
+
+## Keep the big logo in the standalone page (revert 0.2.15)
+
+- User preferred keeping the large app logo + 大标题 in the page; reverted the standalone compact toolbar experiment.
+- The small icon in the Edge/Windows titlebar stays: it is native window chrome and shares the taskbar/Alt-Tab icon. A WM_SETICON(ICON_SMALL, NULL) experiment left the Edge titlebar icon visible, so removing only it would require an invasive borderless/custom-drawn titlebar.
+- No functional change otherwise.
+
+# 0.2.15 — 2026-12-29
+
+## Remove duplicated branding in the standalone window
+
+- Edge app windows already show the app icon + 名称 in the Windows titlebar. Standalone mode now hides the repeated 60px app icon and big UE 续航 heading inside the page.
+- The standalone header is now a compact toolbar: project selector + path + session start + 只读 on the left, 实时 / mini icon / ⋯ / 生成交接摘要 on the right.
+- Codex MCP App mode (no Windows titlebar) keeps the full brand header. The toggle is body.standalone, driven by the existing standalone detection.
+
+# 0.2.14 — 2026-12-29
+
+## Taskbar icon: Edge app windows use the favicon, so simplify that too
+
+- The Edge standalone-app taskbar button uses the page favicon, not the 36px ICO frame. A 256px detailed favicon still becomes a fine-detail mush at 36–48px.
+- Dashboard favicon now embeds a separate 64px small-size design (thick charge arc + bold UE, no shadow/inner bevel), sizes=64x64. Header appIcon stays 256px detailed.
+- ICO keeps all 23 frames (incl. 30/36/42) for shortcuts and other Windows surfaces; Tk mini sets iconbitmap.
+- Verified after F5: actual 36px taskbar capture matches the small favicon design (MAD 13.3 vs 18.5 for the old detailed 256 look).
+- Note: taskbar buttons can keep their previous icon until the app window is refreshed/reopened; this is Edge/Explorer caching.
+
+# 0.2.13 — 2026-12-29
+
+## Crisp taskbar / Windows icon
+
+- Rebuilt assets/icon.ico with 23 frames (16–256, including 20/24/28/30/32/36/40/42/44/48/52/56/60/64/72…), so 125%/150%/175% taskbar sizes get an exact frame instead of an upscaled neighbour.
+- Small frames are purpose-drawn, not downscaled from 256: 16–24px use a bold UE-only mark; 28–60px use a thicker 280° charge arc + larger bold UE, without shadows or fine bevel lines. 64px+ keep the detailed master artwork.
+- Dashboard favicon and header appIcon now embed the 256px PNG (was 128) and the favicon link states sizes=256x256.
+- Tk mini window sets iconbitmap to icon.ico (previously it did not set a window icon).
+
+# 0.2.12 — 2026-12-29
+
+## Mini gets its own toolbar button
+
+- 迷你模式 moved out of the ⋯ menu into its own 34px circular icon button in the top-right toolbar (small-window + mini-pill SVG, title/aria-label 迷你模式). Shown only in the standalone window.
+- Standalone ⋯ menu is now just 上下文详情 and 自动压缩阈值… (the mode separator is hidden because there are no MCP-only items in that mode).
+- The ⋯ menu still holds 在右侧打开 / 独立窗口 in the MCP App mode.
+
+# 0.2.11 — 2026-12-29
+
+## Header toolbar cleanup
+
+- Top-right is now just: plain 实时 status, a circular ⋯ button, and the primary 生成交接摘要 button.
+- Secondary actions moved into the ⋯ menu: 上下文详情, 自动压缩阈值…, and mode-specific 在右侧打开 / 独立窗口 / 迷你模式.
+- Renamed the ambiguous 设置 → 自动压缩阈值 everywhere (menu, dialog title, and 修改阈值/设置阈值 button copy).
+- Renamed 更多详情 → 上下文详情 to distinguish the dialog from the menu.
+- Menu supports click item close, outside click close, Escape close + focus restore, window blur close, and ArrowUp/ArrowDown navigation; role/menuitem/aria-expanded set.
+
+# 0.2.10 — 2026-12-29
+
+## Interaction hardening
+
+- Mini drag has a 5px click slop: tiny pointer jitter no longer swallows the single-click "恢复主窗口" action.
+- Hover open/leave events are frozen during a drag, then reconciled from the real pointer position after drop. This prevents half-expanded / accidental collapse states caused by window movement.
+- Drag height uses the hover target height, not a mid-animation frame; cursor becomes a move (fleur) cursor while dragging.
+- Server `/api/mini` now waits for the mini window to actually appear (up to 3s) before minimizing the main window; avoids an empty desktop if startup is slow. `already` is based on a real mini window.
+
+# 0.2.9 — 2026-12-29
+
+## Crisp mini widget on high-DPI displays
+
+- Mini widget is now DPI-aware (per-monitor v2, with Win10/older fallbacks) instead of being bitmap-scaled by Windows.
+- All geometry, fonts, icon, hit areas and hover height scale from a 96-dpi base: 438×64 logical → 657×96 @150%, hover 657×252. Text is drawn at native pixels and looks sharp.
+- mini-window.json now records scale; positions saved by older DPI-unaware versions are migrated automatically.
+- Win10 rounded-corner fallback remains scaled correctly.
+
+# 0.2.8 — 2026-12-29
+
+## Layout cleanup
+
+- Alert banner is now a single-line strip on wide screens (icon + title + message + action), saving ~20px and reducing visual weight.
+- Removed the duplicated snapshot timestamp from the footer; it now says 每 2 秒刷新.
+- Kept the snapshot time in the card header where it belongs.
+
+# 0.2.7 — 2026-12-29
+
+## Hover-expand mini widget
+
+- Removed the 展开 button. Collapsed state is just the bar + a faint 悬停看详情 hint.
+- Hovering the bar smoothly expands it (438×64 → 438×168) to show 已用/窗口 tokens、阈值、自动压缩、工具调用、首 token、UE 工具状态 and interaction hints. Leaving shrinks it back.
+- Click anywhere except × restores the main window. Dragging still works and keeps the current hover height.
+- × still only dismisses the mini; taskbar restore still auto-dismisses.
+
+# 0.2.6 — 2026-12-29
+
+## Mini widget polish
+
+- White theme matching the main dashboard (white card, green percentage, orange/green progress, soft-gray pill buttons).
+- Windows 11: DWM native anti-aliased rounded corners + subtle border. Windows 10: automatic Tk-painted rounded fallback (no square window).
+- Intro fade + tiny rise, hover color animation on 展开/×, progress bar eases to the new value.
+- Click any empty area to expand; dragging still works anywhere. Pressed pill/× clicks use the original handlers.
+
+# 0.2.5 — 2026-12-29
+
+## Performance
+
+- MCP health checks are now stale-while-revalidate: expired entries return immediately and a background thread refreshes them (online 10s, offline 30s TTL). No more 1.7s blocking probe every 10 seconds.
+- Added short TTL caches for recent projects (30s), thread errors (10s) and threshold config (5s, invalidated on writes).
+- `list_recent_sessions` reuses the thread rows already fetched by `build_status`.
+- `build_status` steady-state ~43ms → ~5.4ms; cold first call ~1.7s → ~0.11s. `ue_mcp_health(force=True)` stays synchronous.
+- UI and status text now show 检测中… while the first background probe is running.
+
+# 0.2.4 — 2026-12-29
+
+## Mini floating widget
+
+- New `迷你模式` button in the standalone dashboard; minimizing the app window natively also spawns the mini bar (visibilitychange, guarded by an actual-minimized check).
+- Borderless, always-on-top, draggable Tk pill showing the app icon, project, percentage, remaining tokens, progress bar, 展开 and ×.
+- Remembers its screen position (`~/.codex/ue-context-monitor/mini-window.json`).
+- 展开 restores the main window (or reopens it if closed); restoring via the taskbar auto-dismisses the mini.
+- New modules: `server/mini_widget.py`, `server/windowing.py`; new endpoint `POST /api/mini`.
+
+# 0.2.3 — 2026-12-29
+
+## Layout polish
+
+- Empty image panel is now a single full-width drop strip; the result grid only expands after a compression.
+- Added remaining token count under the percentage.
+- UE connection stat tile gets a green tint when online.
+- Alert banner has a round exclamation icon.
+- Chart area fill is a soft green-to-transparent gradient.
+
+# 0.2.2 — 2026-12-29
+
+## Layout
+
+- Header: removed the eyebrow line; project switcher now sits inline with the project path line (no more duplicated path) and the header is two lines instead of four.
+- Main card: two-column hero. Left = token gauge, progress, threshold; right = 2×2 stat tiles. Chart remains full width with a light divider.
+- Narrow (<1000px) gracefully collapses back to a single column; 700px right-panel view remains readable.
+
+# 0.2.1 — 2026-12-29
+
+## Visual refresh
+
+- New UE 续航 app icon (blue squircle + UE mark + mint charge ring), used for dashboard header, favicon, plugin icon and desktop shortcut.
+- More App-like dashboard: icon-led title area, eyebrow, pill toolbar buttons, larger-radius cards, soft tinted stat tiles, refined progress bar and typography.
+- Reproducible icon source: `assets/make_icon.py` (also refreshes the inline dashboard icon).
+
+# 0.2.0 — 2026-12-29
+
+## Rename
+
+- Visible name is now **UE 续航** everywhere (dashboard heading/window title, Codex plugin displayName, marketplace, installer, shortcuts, docs). Internal id stays `ue-context-monitor` so no reinstall is needed. Old prompt phrase “看下 UE 上下文” still works.
+
+## P0 features
+
+- **Threshold quick buttons**: when `model_auto_compact_token_limit` is unset, the dashboard shows one-click 60% / 70% buttons (computed from the session window) plus "自定义…". Writes only the current project's `.codex/config.toml`; takes effect on a new conversation.
+- **Project switcher**: `ue_context_status` now returns `recentProjects` (recent Codex cwds containing `.uproject`). The dashboard header shows a project select; switching re-queries that project immediately.
+- **Code-mode image compression**: verified that Codex code-mode's `tools.view_image(...)` still dispatches the `view_image` PreToolUse event. The previous `compressed=0` was caused by stale hook trust after editing a bundled hook script — re-review hooks after upgrading. Added the `exec` matcher too (for hosts that expose it) and an optional `UCM_HOOK_DEBUG` event log for diagnostics.
+
+## Also included
+
+- **看原图 / View original**: after compressing, a 「看原图」 button (MCP tool `ue_open_image`) opens the original image in the system viewer without adding it back to Codex context.
+- **Right-side panel**: dashboard declares inline+fullscreen display modes and prefers fullscreen in Codex Desktop; header has 在右侧打开 / 回到对话; registered a thread entrypoint.
+- **独立窗口** button: `ue_open_dashboard_window` spawns the standalone app window with the current project path; dashboard has 「独立窗口」.
+- `ue_compress_image` text output now includes the original path and tells the model to use `ue_open_image` (not view_image) when the user wants the original.
+
+## Upgrade note
+
+After replacing plugin code, **open Codex Settings → Hooks (or the composer's Review hooks) and review/trust UE Context Monitor again**. Codex requires a fresh review whenever a bundled hook script changes; until then PreToolUse hooks can show `status=Failed` and images will not be compressed.

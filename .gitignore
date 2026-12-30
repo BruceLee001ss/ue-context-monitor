@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+*.lnk
+.DS_Store
+Thumbs.db
+_*.tmp
+_ucm_*
+.venv/
+build/
+dist/
+*.spec
+*.log
+.pytest_cache/
+.idea/
+.vscode/
