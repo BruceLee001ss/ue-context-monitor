@@ -2,7 +2,7 @@
 
 **给 Unreal Engine 开发用的本地上下文 / 图片预算监控桌面 App。**
 
-![version](https://img.shields.io/badge/version-0.8.6-blue.svg)
+![version](https://img.shields.io/badge/version-0.8.7-blue.svg)
 ![license](https://img.shields.io/badge/license-MIT-green.svg)
 ![platform](https://img.shields.io/badge/platform-Windows%2010%2F11-lightgrey.svg)
 ![UI](https://img.shields.io/badge/UI-Qt%20Widgets%20%2F%20PySide6-41CD52.svg)
@@ -38,7 +38,7 @@
 
 ## 下载运行（Windows）
 
-1. 在 GitHub 的 **Releases** 下载 `UE-Context-Monitor-0.8.6-windows-x64.zip`。
+1. 在 GitHub 的 **Releases** 下载 `UE-Context-Monitor-0.8.7-windows-x64.zip`。
 2. 解压到普通目录，双击 `UE-Context-Monitor.exe`。
 3. 不需要安装 Python、Node、浏览器或 WebView2 运行时。
 
@@ -193,7 +193,7 @@ enabled = true
 - Codex 的 UE 插件必须自包含，所以 `plugins/ue-context-monitor/server/` 镜像 `server/` 中的 Python 文件与 `dashboard.html`；修改共享代码后同步镜像，`build_release.py` 和测试都会检查两份一致。
 - 构建：`python native/build.py`。输出：
   - `dist/UE-Context-Monitor/UE-Context-Monitor.exe`（便携文件夹，直接运行）
-- `dist/UE-Context-Monitor-0.8.6-windows-x64.zip`
+- `dist/UE-Context-Monitor-0.8.7-windows-x64.zip`
 - GitHub Actions：`.github/workflows/windows-build.yml` 会在 push / PR 构建；打 `v*` tag 时自动创建 Release 并上传 zip。
 - 需要 Qt 原生界面、窗口行为与打包的更多细节，见 [native/README.md](native/README.md)。
 

@@ -1,3 +1,12 @@
+# 0.8.7 — 2026-12-31
+
+## Align the sidebar summary around one visual axis
+
+- Reworked the single-card sidebar header: the card title sits on the left and the session picker on the right; tokens, metrics, image row and actions now share one left alignment.
+- Moved the usage percentage to the right end of the threshold bar as a compact status badge. This removes the previous centered stack and keeps tokens as the primary metric.
+- Kept the simplified one-card iPhone-style layout from 0.8.6; the bottom tab bar and separate cards stay removed.
+- Version scope unchanged: native app and UE 续航 plugin are **0.8.7**; the image-compressor plugin remains **0.8.4** and its trusted hooks are untouched.
+
 # 0.8.6 — 2026-12-31
 
 ## Simpler iPhone-style sidebar: one card, no tab bar
