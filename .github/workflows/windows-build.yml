@@ -59,9 +59,15 @@ jobs:
           $target = Join-Path $env:RUNNER_TEMP 'uecm-installer-smoke'
           $log = Join-Path (Get-Location) 'uecm-installer-smoke.log'
           if (Test-Path $target) { Remove-Item $target -Recurse -Force }
-          $setupArgs = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR="' + $target + '" /TASKS="!codexplugins,!desktopicon" /LOG="' + $log + '"'
-          $setupCommand = '"' + $setup.FullName + '" ' + $setupArgs
-          $install = Start-Process -FilePath 'cmd.exe' -ArgumentList '/c', $setupCommand -WorkingDirectory (Split-Path $setup.FullName) -PassThru -Wait
+          $psi = [System.Diagnostics.ProcessStartInfo]::new()
+          $psi.FileName = $setup.FullName
+          $psi.WorkingDirectory = Split-Path $setup.FullName
+          $psi.UseShellExecute = $false
+          foreach ($arg in @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', ('/DIR=' + $target), '/TASKS=!codexplugins,!desktopicon', ('/LOG=' + $log))) {
+            $psi.ArgumentList.Add($arg)
+          }
+          $install = [System.Diagnostics.Process]::Start($psi)
+          $install.WaitForExit()
           Write-Host "Setup launcher exit code: $($install.ExitCode)"
           $exe = Join-Path $target 'dist/UE-Context-Monitor/UE-Context-Monitor.exe'
           $deadline = (Get-Date).AddSeconds(120)
@@ -81,8 +87,13 @@ jobs:
             if (Test-Path $log) { Get-Content -LiteralPath $log -Tail 120 }
             throw 'Uninstaller missing'
           }
-          $uninstallCommand = '"' + $uninstaller.FullName + '" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
-          $uninstall = Start-Process -FilePath 'cmd.exe' -ArgumentList '/c', $uninstallCommand -WorkingDirectory (Split-Path $uninstaller.FullName) -PassThru -Wait
+          $upsi = [System.Diagnostics.ProcessStartInfo]::new()
+          $upsi.FileName = $uninstaller.FullName
+          $upsi.WorkingDirectory = Split-Path $uninstaller.FullName
+          $upsi.UseShellExecute = $false
+          foreach ($arg in @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART')) { $upsi.ArgumentList.Add($arg) }
+          $uninstall = [System.Diagnostics.Process]::Start($upsi)
+          $uninstall.WaitForExit()
           $deadline = (Get-Date).AddSeconds(90)
           while ((Test-Path $target) -and ((Get-Date) -lt $deadline)) { Start-Sleep -Milliseconds 500 }
           if (Test-Path $target) { throw 'Uninstaller left files behind' }
