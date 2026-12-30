@@ -33,6 +33,7 @@ def main() -> int:
         "plugins/image-compressor/hooks/image_guard.py",
         "installer/codex_state.py",
         "build_installer.py",
+        "build_msi.py",
         "build_release.py",
     ):
         ast.parse((ROOT / py).read_text(encoding="utf-8"))

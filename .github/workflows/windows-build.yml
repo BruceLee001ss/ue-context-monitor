@@ -48,8 +48,27 @@ jobs:
           }
           "INNO_SETUP_ISCC=$iscc" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
+      - name: Install WiX toolset
+        shell: pwsh
+        run: |
+          $url = "https://github.com/wixtoolset/wix3/releases/download/wix3141rtm/wix314-binaries.zip"
+          $archive = Join-Path $env:RUNNER_TEMP "wix314-binaries.zip"
+          Invoke-WebRequest -Uri $url -OutFile $archive
+          $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($hash -ne "6ac824e1642d6f7277d0ed7ea09411a508f6116ba6fae0aa5f2c7daa2ff43d31") {
+            throw "WiX download checksum mismatch: $hash"
+          }
+          $wix = Join-Path $env:RUNNER_TEMP "wix314"
+          if (Test-Path $wix) { Remove-Item $wix -Recurse -Force }
+          Expand-Archive -LiteralPath $archive -DestinationPath $wix
+          if (-not (Test-Path (Join-Path $wix "candle.exe"))) { throw 'WiX candle.exe not found' }
+          "WIX_BIN=$wix" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
       - name: Build Windows installer
         run: python build_installer.py
+
+      - name: Build Windows MSI
+        run: python build_msi.py
 
       - name: Smoke-test installer
         shell: pwsh
@@ -99,6 +118,60 @@ jobs:
           if (Test-Path $target) { throw 'Uninstaller left files behind' }
           Write-Host 'Installer smoke test passed.'
 
+      - name: Smoke-test MSI
+        shell: pwsh
+        run: |
+          $msi = Get-ChildItem 'dist/installer/UE-Context-Monitor-*.msi' | Select-Object -First 1
+          if (-not $msi) { throw 'MSI not found' }
+          $target = Join-Path $env:LOCALAPPDATA 'Programs\UE-Context-Monitor'
+          if (Test-Path $target) { Remove-Item $target -Recurse -Force }
+          $startMenu = Join-Path ([Environment]::GetFolderPath('Programs')) 'UE 续航'
+          if (Test-Path $startMenu) { Remove-Item $startMenu -Recurse -Force }
+          $desktop = Join-Path ([Environment]::GetFolderPath('Desktop')) 'UE 续航.lnk'
+          if (Test-Path $desktop) { Remove-Item $desktop -Force }
+          $installLog = Join-Path (Get-Location) 'uecm-msi-install.log'
+          $uninstallLog = Join-Path (Get-Location) 'uecm-msi-uninstall.log'
+          $psi = [System.Diagnostics.ProcessStartInfo]::new()
+          $psi.FileName = Join-Path $env:SystemRoot 'System32/msiexec.exe'
+          $psi.WorkingDirectory = Split-Path $msi.FullName
+          $psi.UseShellExecute = $false
+          foreach ($arg in @('/i', $msi.FullName, '/qn', '/norestart', '/l*v', $installLog)) { $psi.ArgumentList.Add($arg) }
+          $install = [System.Diagnostics.Process]::Start($psi)
+          $install.WaitForExit()
+          if ($install.ExitCode -ne 0) {
+            if (Test-Path $installLog) { Get-Content -LiteralPath $installLog -Tail 80 }
+            throw "MSI install failed: $($install.ExitCode)"
+          }
+          $exe = Join-Path $target 'dist/UE-Context-Monitor/UE-Context-Monitor.exe'
+          if (-not (Test-Path $exe)) { throw 'MSI-installed native app missing' }
+          foreach ($name in @('UE 续航.lnk', '安装或修复 Codex 插件.lnk', '卸载 UE 续航.lnk')) {
+            if (-not (Test-Path (Join-Path $startMenu $name))) { throw "MSI Start Menu shortcut missing: $name" }
+          }
+          if (-not (Test-Path $desktop)) { throw 'MSI desktop shortcut missing' }
+          $uninstallKeys = @()
+          $uninstallKeys += Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue
+          $uninstallKeys += Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue
+          if (-not @($uninstallKeys | Where-Object { $_.DisplayName -eq 'UE 续航' })) { throw 'MSI Apps & Features entry missing' }
+          $upsi = [System.Diagnostics.ProcessStartInfo]::new()
+          $upsi.FileName = Join-Path $env:SystemRoot 'System32/msiexec.exe'
+          $upsi.WorkingDirectory = Split-Path $msi.FullName
+          $upsi.UseShellExecute = $false
+          foreach ($arg in @('/x', $msi.FullName, '/qn', '/norestart', '/l*v', $uninstallLog)) { $upsi.ArgumentList.Add($arg) }
+          $uninstall = [System.Diagnostics.Process]::Start($upsi)
+          $uninstall.WaitForExit()
+          if ($uninstall.ExitCode -ne 0) {
+            if (Test-Path $uninstallLog) { Get-Content -LiteralPath $uninstallLog -Tail 80 }
+            throw "MSI uninstall failed: $($uninstall.ExitCode)"
+          }
+          if (Test-Path $target) { throw 'MSI uninstaller left the install directory behind' }
+          if (Test-Path $startMenu) { throw 'MSI uninstaller left Start Menu shortcuts behind' }
+          if (Test-Path $desktop) { throw 'MSI uninstaller left the desktop shortcut behind' }
+          $uninstallKeys = @()
+          $uninstallKeys += Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue
+          $uninstallKeys += Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue
+          if (@($uninstallKeys | Where-Object { $_.DisplayName -eq 'UE 续航' })) { throw 'MSI Apps & Features entry was not removed' }
+          Write-Host 'MSI install/uninstall smoke test passed.'
+
       - name: Print version
         run: python native/run.py --version
 
@@ -109,6 +182,7 @@ jobs:
           path: |
             dist/UE-Context-Monitor-*-windows-x64.zip
             dist/installer/UE-Context-Monitor-*-Setup.exe
+            dist/installer/UE-Context-Monitor-*.msi
           if-no-files-found: error
 
       - name: Publish GitHub release
@@ -118,4 +192,5 @@ jobs:
           files: |
             dist/UE-Context-Monitor-*-windows-x64.zip
             dist/installer/UE-Context-Monitor-*-Setup.exe
+            dist/installer/UE-Context-Monitor-*.msi
           generate_release_notes: true

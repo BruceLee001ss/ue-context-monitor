@@ -1,3 +1,14 @@
+# 0.8.9 — 2026-12-31
+
+## Windows Installer (MSI) compatibility installer
+
+- Added a per-user `UE-Context-Monitor-<version>.msi` built with WiX Toolset 3.14.1 and the official Simplified Chinese WixUI wizard. It installs the native app, Codex integration scripts and both plugins with the same layout as the Setup EXE, creates Start Menu (app, install/repair Codex plugin, uninstall) and desktop shortcuts, and registers the app in Windows Apps & Features.
+- Uninstall first runs `uninstall.ps1 -FromSetup -Quiet`: it removes Codex plugins and the `local-tools` marketplace only when they belong to the installed directory, removes the `UEContextMonitor` startup value, and preserves integrations owned by a source checkout or portable copy as well as local history and images.
+- The MSI does not run Codex integration automatically during installation. The Start Menu **安装或修复 Codex 插件** shortcut runs the same installer with `-NoShortcut`.
+- The MSI is a compatibility path for machines where security software blocks the unsigned Inno Setup installer. On a local machine running Huorong 6.0.12.0, the Setup EXE failed creating `%TEMP%\is-*.tmp` with Error 5 even after the tray was exited; the MSI installed and uninstalled successfully through Windows Installer. Both installers remain unsigned.
+- `build_msi.py` builds the MSI. GitHub Actions downloads and verifies WiX 3.14.1, builds both installers, and silently smoke-tests MSI install, shortcuts, Apps & Features registration and uninstall. Tests: 31 passing (added MSI authoring checks).
+- Version scope: native app and UE 续航 plugin are **0.8.9**; image-compressor remains **0.8.4** and its cache and trusted hooks are untouched.
+
 # 0.8.8 — 2026-12-31
 
 ## Windows installer and uninstaller

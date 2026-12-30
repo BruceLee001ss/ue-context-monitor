@@ -20,7 +20,7 @@ Codex 集成已经拆成两个可以分别启用的插件，它们都登记在�
 
 需要 Windows 10/11、Python 3.11+（带 Windows `py` 启动器）、Codex 桌面版或 Codex CLI。
 
-> 推荐使用 GitHub Release 里的 Windows Setup EXE。安装向导中的 Codex 集成任务会调用 `install.ps1`，卸载入口在 Windows“设置 → 应用 → UE 续航”，或开始菜单。下面是从源码目录安装/手动安装的步骤。
+> 推荐使用 GitHub Release 里的 Windows Setup EXE。安装向导中的 Codex 集成任务会调用 `install.ps1`；如果 Setup 在创建 `%TEMP%\is-*.tmp` 时报“错误 5：拒绝访问”（例如火绒 6 会拦截未签名 Inno 安装器），改用同版本的 MSI 安装版。MSI 不自动运行 Codex 插件任务，安装后从开始菜单运行“安装或修复 Codex 插件”即可。两种安装版的卸载入口都在 Windows“设置 → 应用 → UE 续航”。下面是从源码目录安装/手动安装的步骤。
 
 1. 下载或 clone 整个仓库
 2. 双击 **`install.cmd`**
@@ -46,7 +46,7 @@ Codex 集成已经拆成两个可以分别启用的插件，它们都登记在�
 
 ### 卸载
 
-- **Setup 安装版：** 在 Windows“设置 → 应用 → UE 续航”里卸载。Setup 会删除原生 App、快捷方式和“应用和功能”登记；同时清理由该安装目录管理的 Codex 插件、`local-tools` marketplace、开机启动项。历史、图片和窗口状态默认保留。
+- **安装版（Setup EXE / MSI）：** 在 Windows“设置 → 应用 → UE 续航”里卸载。安装器会删除原生 App、快捷方式和“应用和功能”登记；同时清理由该安装目录管理的 Codex 插件、`local-tools` marketplace、开机启动项。历史、图片和窗口状态默认保留。
 - **源码目录安装：** 运行 `uninstall.cmd`。它清理 Codex 插件、`local-tools` marketplace、由本次安装创建的快捷方式和开机启动项，但不会删除源码目录。附加 `-RemoveUserData` 可删除 `%USERPROFILE%\.codex\ue-context-monitor` 以及 App 的 Qt 窗口设置。
 
 ### 手动安装
