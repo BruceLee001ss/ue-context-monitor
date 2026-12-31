@@ -156,6 +156,7 @@ class OverviewPage(ScrollPage):
         # Hero card.
         hero = Card(margins=(26, 22, 26, 20), spacing=10)
         self.hero = hero
+        hero.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         top = QHBoxLayout()
         top.setSpacing(8)
         top.addWidget(label("上下文续航", "sectionTitle"))
@@ -211,6 +212,7 @@ class OverviewPage(ScrollPage):
         lower.setSpacing(16)
         self.image_card = Card(margins=(22, 20, 22, 18), spacing=10)
         self.image_card.setMinimumHeight(222)
+        self.image_card.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         image_head = QHBoxLayout()
         image_head.setSpacing(10)
         image_head.addWidget(_icon_tile("image", theme.BLUE, "#EAF3FF"))
@@ -238,6 +240,7 @@ class OverviewPage(ScrollPage):
 
         self.chart_card = Card(margins=(22, 18, 18, 14), spacing=8)
         self.chart_card.setMinimumHeight(222)
+        self.chart_card.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         chart_head = QHBoxLayout()
         chart_title = QVBoxLayout()
         chart_title.setSpacing(2)
@@ -257,8 +260,9 @@ class OverviewPage(ScrollPage):
         self.burn_label = label("—", "faint")
         self.chart_card.body.addWidget(self.burn_label)
         lower.addWidget(self.chart_card, 7)
-        self.body.addLayout(lower)
-        self.body.addStretch(1)
+        # Let the lower cards take the remaining height instead of leaving an
+        # empty strip below the page when the window is taller than the cards.
+        self.body.addLayout(lower, 1)
 
     @staticmethod
     def _metric(layout: QHBoxLayout, value: str, caption: str, note: str | None = None):
@@ -387,7 +391,8 @@ class DetailsPage(ScrollPage):
         comp_card.body.addLayout(self.legend_layout)
         self.comp_note = label("", "faint", wrap=True)
         comp_card.body.addWidget(self.comp_note)
-        self.body.addWidget(comp_card)
+        comp_card.body.addStretch(1)
+        self.body.addWidget(comp_card, 1)
 
         stats_card = Card(margins=(24, 20, 24, 20), spacing=12)
         stats_card.body.addWidget(section_header("会话与工具"))
@@ -419,21 +424,23 @@ class DetailsPage(ScrollPage):
         for col in range(4):
             grid.setColumnStretch(col, 1)
         stats_card.body.addLayout(grid)
-        self.body.addWidget(stats_card)
+        stats_card.body.addStretch(1)
+        self.body.addWidget(stats_card, 1)
 
         health_card = Card(margins=(24, 20, 24, 20), spacing=10)
         health_card.body.addWidget(section_header("警告与异常", "来自会话日志、工具连接和图片 Hooks。"))
         self.health_layout = QVBoxLayout()
         self.health_layout.setSpacing(6)
         health_card.body.addLayout(self.health_layout)
-        self.body.addWidget(health_card)
+        health_card.body.addStretch(1)
+        self.body.addWidget(health_card, 1)
 
         source_card = Card(margins=(24, 20, 24, 20), spacing=8)
         source_card.body.addWidget(section_header("数据源"))
         source_card.body.addWidget(label("本机 Codex 会话日志 · ~/.codex/sessions · ~/.codex/logs_2.sqlite", "muted", wrap=True))
         source_card.body.addWidget(label("所有数据只在本机读取和处理，不发送网络请求（UE MCP 健康检查仅访问本机 127.0.0.1）。", "faint", wrap=True))
-        self.body.addWidget(source_card)
-        self.body.addStretch(1)
+        source_card.body.addStretch(1)
+        self.body.addWidget(source_card, 1)
 
     def update_status(self, status: dict[str, Any]) -> None:
         self._status = status or {}
@@ -562,7 +569,8 @@ class SettingsPage(ScrollPage):
         row.addStretch(1)
         threshold_card.body.addLayout(row)
         threshold_card.body.addWidget(label("0 = 删除项目阈值；数值过低会触发更早的自动压缩。", "faint", wrap=True))
-        self.body.addWidget(threshold_card)
+        threshold_card.body.addStretch(1)
+        self.body.addWidget(threshold_card, 1)
 
         budget_card = Card(margins=(24, 20, 24, 20), spacing=10)
         budget_card.body.addWidget(section_header("EngineWire 上下文预算", "限制 unreal gateway 的 search/list 返回量，减少无关输出灌入上下文。"))
@@ -582,7 +590,8 @@ class SettingsPage(ScrollPage):
         budget_row.addWidget(self.revert_budget_btn)
         budget_row.addStretch(1)
         budget_card.body.addLayout(budget_row)
-        self.body.addWidget(budget_card)
+        budget_card.body.addStretch(1)
+        self.body.addWidget(budget_card, 1)
 
         app_card = Card(margins=(24, 20, 24, 20), spacing=10)
         app_card.body.addWidget(section_header("原生应用", "Qt Widgets 桌面界面，不使用 WebView。"))
@@ -594,8 +603,8 @@ class SettingsPage(ScrollPage):
         app_card.body.addWidget(label("数据全部保存在本机；Codex 插件仍可单独使用。", "faint", wrap=True))
         self.version_label = label("", "faint")
         app_card.body.addWidget(self.version_label)
-        self.body.addWidget(app_card)
-        self.body.addStretch(1)
+        app_card.body.addStretch(1)
+        self.body.addWidget(app_card, 1)
 
     def set_autostart_enabled(self, enabled: bool) -> None:
         self.autostart_box.blockSignals(True)

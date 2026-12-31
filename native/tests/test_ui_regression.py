@@ -20,6 +20,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "native"))
 
 from ue_survival.mini_window import MiniWindow  # noqa: E402
+from ue_survival.pages import DetailsPage, OverviewPage, SettingsPage  # noqa: E402
 
 
 class MiniGeometryTests(unittest.TestCase):
@@ -70,6 +71,44 @@ class MiniGeometryTests(unittest.TestCase):
             (200, 200, MiniWindow.WIDTH, MiniWindow.COLLAPSED_H),
         )
         self.assertFalse(self.window._panel_above)
+
+
+class PageFillTests(unittest.TestCase):
+    PAGES = (OverviewPage, DetailsPage, SettingsPage)
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+        cls.app.setQuitOnLastWindowClosed(False)
+
+    def _page(self, page_class, height: int):
+        page = page_class()
+        self.addCleanup(page.deleteLater)
+        page.resize(1100, height)
+        page.show()
+        self.app.processEvents()
+        return page
+
+    def test_pages_use_the_remaining_viewport_height(self):
+        for page_class in self.PAGES:
+            with self.subTest(page=page_class.__name__):
+                page = self._page(page_class, 900)
+                items = [page.body.itemAt(index) for index in range(page.body.count())]
+                self.assertGreater(page.body.stretch(len(items) - 1), 0)
+                self.assertIsNone(items[-1].spacerItem())
+                content_bottom = max(item.geometry().bottom() for item in items) + 1
+                self.assertEqual(
+                    page.inner.height() - content_bottom,
+                    page.body.contentsMargins().bottom(),
+                )
+                page.close()
+
+    def test_pages_scroll_instead_of_squeezing_below_minimum_height(self):
+        for page_class in self.PAGES:
+            with self.subTest(page=page_class.__name__):
+                page = self._page(page_class, 500)
+                self.assertGreater(page.verticalScrollBar().maximum(), 0)
+                page.close()
 
 
 if __name__ == "__main__":
