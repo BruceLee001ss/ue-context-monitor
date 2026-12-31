@@ -1,3 +1,14 @@
+# 0.8.10 — 2026-12-31
+
+## Use the full window height
+
+- Removed the trailing spacer from the three native pages. On Home the image-compression and token-trend cards now take the remaining height; Details and Settings share the extra height across their card groups. Card content stays top-aligned and keeps its minimum heights.
+- At the default 1380×880 window, the empty strip below the Home cards drops from 123 px to the normal 24 px page margin; Details and Settings fill the same way.
+- Small windows still scroll instead of squeezing cards (1120×720 shows vertical scrollbars).
+- Refreshed `docs/screenshots/native-home.png`, `native-details.png` and `native-settings.png` with the 0.8.10 layout.
+- Tests: 33 passing (added page-fill and small-window scroll regressions).
+- Version scope: native app and UE 续航 plugin are **0.8.10**; image-compressor remains **0.8.4** and its cache and trusted hooks are untouched.
+
 # 0.8.9 — 2026-12-31
 
 ## Windows Installer (MSI) compatibility installer

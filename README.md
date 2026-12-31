@@ -2,7 +2,7 @@
 
 **给 Unreal Engine 开发用的本地上下文 / 图片预算监控桌面 App。**
 
-![version](https://img.shields.io/badge/version-0.8.9-blue.svg)
+![version](https://img.shields.io/badge/version-0.8.10-blue.svg)
 ![license](https://img.shields.io/badge/license-MIT-green.svg)
 ![platform](https://img.shields.io/badge/platform-Windows%2010%2F11-lightgrey.svg)
 ![UI](https://img.shields.io/badge/UI-Qt%20Widgets%20%2F%20PySide6-41CD52.svg)
@@ -40,7 +40,7 @@
 
 ### 安装版（Setup EXE）
 
-1. 在 GitHub 的 **Releases** 下载 `UE-Context-Monitor-0.8.9-Setup.exe`。
+1. 在 GitHub 的 **Releases** 下载 `UE-Context-Monitor-0.8.10-Setup.exe`。
 2. 双击安装。默认安装到 `%LOCALAPPDATA%\Programs\UE-Context-Monitor`，不需要管理员权限。
 3. 安装器会创建开始菜单快捷方式、可选桌面快捷方式，以及 Windows“设置 → 应用”的卸载入口。Codex 插件是可选任务，需要 Python 3.11+ 和 Codex Desktop/CLI；原生 App 本身不需要 Python。
 4. 卸载：打开 Windows“设置 → 应用 → UE 续航 → 卸载”，或开始菜单里的“卸载 UE 续航”。它会删除原生 App、快捷方式和 Windows 安装登记，并清理本安装拥有的 Codex 插件与 `local-tools` marketplace；本地历史与图片默认保留。
@@ -49,14 +49,14 @@
 
 ### 兼容安装版（MSI）
 
-1. 在 GitHub 的 **Releases** 下载 `UE-Context-Monitor-0.8.9.msi`。
+1. 在 GitHub 的 **Releases** 下载 `UE-Context-Monitor-0.8.10.msi`。
 2. 双击后由 Windows Installer 引导安装，同样按用户安装到 `%LOCALAPPDATA%\Programs\UE-Context-Monitor`，不需要管理员权限。
 3. 它创建开始菜单（应用、安装或修复 Codex 插件、卸载）、桌面快捷方式和 Windows“设置 → 应用”的卸载入口，卸载时同样清理由本安装管理的 Codex 集成并保留本地数据。
 4. MSI 不会在安装过程中自动运行 Codex 插件安装；需要用 Codex 插件时，安装完成后从开始菜单运行 **安装或修复 Codex 插件**，再重启 Codex。原生 App 本身不需要 Python。
 
 ### 便携版
 
-1. 在 GitHub 的 **Releases** 下载 `UE-Context-Monitor-0.8.9-windows-x64.zip`。
+1. 在 GitHub 的 **Releases** 下载 `UE-Context-Monitor-0.8.10-windows-x64.zip`。
 2. 解压到普通目录，双击 `UE-Context-Monitor.exe`。
 3. 便携版不需要安装 Python、Node、浏览器或 WebView2 运行时。
 
@@ -221,9 +221,9 @@ enabled = true
 - Codex 的 UE 插件必须自包含，所以 `plugins/ue-context-monitor/server/` 镜像 `server/` 中的 Python 文件与 `dashboard.html`；修改共享代码后同步镜像，`build_release.py` 和测试都会检查两份一致。
 - 构建：`python native/build.py`。输出：
   - `dist/UE-Context-Monitor/UE-Context-Monitor.exe`（便携文件夹，直接运行）
-- `dist/UE-Context-Monitor-0.8.9-windows-x64.zip`
-- `dist/installer/UE-Context-Monitor-0.8.9-Setup.exe`
-- `dist/installer/UE-Context-Monitor-0.8.9.msi`
+- `dist/UE-Context-Monitor-0.8.10-windows-x64.zip`
+- `dist/installer/UE-Context-Monitor-0.8.10-Setup.exe`
+- `dist/installer/UE-Context-Monitor-0.8.10.msi`
 - GitHub Actions：`.github/workflows/windows-build.yml` 会在 push / PR 构建并冒烟测试两种安装器；打 `v*` tag 时自动创建 Release 并上传 Setup EXE、MSI 与便携 ZIP。
 - 需要 Qt 原生界面、窗口行为与打包的更多细节，见 [native/README.md](native/README.md)。
 
